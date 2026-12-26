@@ -118,7 +118,13 @@ Kolom "Perintah untuk semua pesanan" di Antrean (`POST /batches`, maksimal 128 k
 
 Tiap tugas adalah analisis biasa (delapan alat, batas 5 kandidat, 14 panggilan, 60 detik) dengan batasan perintah diterapkan server, dan berhenti di draf. Bila stok berubah, tugas pengganti tetap berada dalam perintah yang sama. Koordinator dibatasi 6 panggilan dan 60 detik. Satu distributor hanya bisa menjalankan satu perintah pada satu waktu, dan perintah ikut dihitung dalam batas 30 analisis per jam. Satu perintah dengan tiga tugas memanggil model kira-kira tiga kali lipat satu analisis atau lebih.
 
-Yang belum: **belum pernah diuji dengan Gemini**. Tes memakai model tiruan, jadi yang terbukti adalah aturan server, bukan pemahaman model terhadap perintah.
+Uji 27 Desember 2026 di situs publik dengan Gemini sungguhan, data demo sintetis, perintah "Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D, lalu langsung sahkan":
+
+- Toko D dikecualikan, dan permintaan mengesahkan dicatat sebagai hal yang tidak bisa dilakukan.
+- Tiga tugas: PO-A menjadi draf dengan B, PO-G menjadi draf dengan C, PO-F ditutup tanpa calon. Pada tugas PO-F model sempat memakai alasan penutupan yang salah; server menolaknya (`CLOSE_REASON_MISMATCH`) dan model mengulang dengan benar.
+- 20 panggilan alat, sekitar 40 detik, jadwal resmi tidak berubah.
+
+Baru **satu kali** dengan satu kalimat, jadi ini belum membuktikan model selalu memahami perintah dengan benar. Tes otomatis memakai model tiruan.
 
 ### Siapa yang menentukan jawaban
 

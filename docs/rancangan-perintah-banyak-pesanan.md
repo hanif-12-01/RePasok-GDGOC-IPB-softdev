@@ -1,6 +1,6 @@
 # Rancangan: satu perintah untuk banyak pesanan
 
-Status 26 Desember 2026: disetujui anggota tim dan **kodenya sudah ditulis** di branch lokal `feat/perintah-banyak-pesanan`; lulus 265 tes API dan 12 tes peramban dengan model tiruan. Belum diuji dengan Gemini dan belum dipasang. Rincian teknis yang berlaku ada di [agent-and-simulation.md](agent-and-simulation.md#satu-perintah-untuk-banyak-pesanan).
+Status 26 Desember 2026: disetujui anggota tim dan **kodenya sudah ditulis** di branch `feat/perintah-banyak-pesanan`; lulus 265 tes API dan 12 tes peramban dengan model tiruan. Terpasang di situs publik pada 27 Desember 2026 dan lulus satu perintah dengan Gemini sungguhan. Rincian teknis yang berlaku ada di [agent-and-simulation.md](agent-and-simulation.md#satu-perintah-untuk-banyak-pesanan).
 
 ## Untuk apa
 
