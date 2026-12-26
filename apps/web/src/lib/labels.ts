@@ -1,5 +1,12 @@
 import { formatStore } from "@/lib/format";
-import type { AnalysisPlan, AnalysisStatus, OrderStatus, ProposalState, Role } from "@/lib/types";
+import type {
+  AnalysisPlan,
+  AnalysisStatus,
+  BatchRisk,
+  OrderStatus,
+  ProposalState,
+  Role,
+} from "@/lib/types";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   ALLOCATED: "Dialokasikan",
@@ -110,6 +117,16 @@ const REASON_TEXT: Record<string, string> = {
   ORDER_LOCKED_OR_LABELED: "Pesanan sudah terkunci atau berlabel.",
   STORE_NOT_OPTED_IN: "Toko belum bersedia jadwalnya ditukar.",
   CUTOFF_PASSED: "Batas waktu perubahan sudah lewat.",
+  // Satu perintah untuk banyak pesanan (agent/coordinator)
+  EXCLUDED_BY_INSTRUCTION: "Dikecualikan oleh perintah Anda.",
+  RESERVED_BY_OTHER_TASK: "Sudah dipakai tugas atau usulan lain.",
+  HAS_OPEN_PROPOSAL: "Sudah ada usulan yang masih terbuka.",
+  NO_ORDER_ACTIONABLE: "Tidak ada jadwal terancam yang bisa diubah.",
+  CANCELLED_BY_USER: "Dihentikan oleh Anda.",
+  SUBTASKS_REQUIRED: "Daftar tugas tidak boleh kosong.",
+  UNKNOWN_ORDER_REF: "Pesanan tidak dikenal.",
+  NOT_QUEUEABLE: "Pesanan itu tidak bisa dijadikan tugas.",
+  TOO_MANY_SUBTASKS: "Tugas melebihi batas per perintah.",
 };
 
 const STAGE_LABELS: Record<string, string> = {
@@ -141,6 +158,8 @@ const TOOL_LABELS: Record<string, string> = {
   rank_candidates: "Memeringkat kandidat",
   create_draft: "Membuat draf usulan",
   close_case: "Menutup kasus",
+  scan_orders: "Memeriksa semua pesanan",
+  queue_subtasks: "Menyusun daftar tugas",
 };
 
 export function toolLabel(tool: string): string {
@@ -186,6 +205,35 @@ export function describePlan(plan: AnalysisPlan, orderId: string) {
 }
 
 export type Tone = "neutral" | "wait" | "ok" | "bad";
+
+export function statusTone(status: AnalysisStatus | undefined): Tone {
+  if (status === "COMPLETED") return "ok";
+  if (status === "FAILED" || status === "INCOMPLETE") return "bad";
+  return status === "CLOSED" || status === "CANCELLED" ? "neutral" : "wait";
+}
+
+export const RISK_TEXT: Record<BatchRisk, { label: string; tone: Tone }> = {
+  AT_RISK: { label: "Terancam kehabisan", tone: "bad" },
+  AT_RISK_IF_LATE: { label: "Terancam bila kiriman telat", tone: "wait" },
+  SAFE: { label: "Aman", tone: "ok" },
+  DATA_UNUSABLE: { label: "Data stok belum bisa dipakai", tone: "wait" },
+  UNCHECKED: { label: "Di luar tujuh hari", tone: "neutral" },
+};
+
+/** Batasan dari perintah, disusun aplikasi dari data terstruktur. */
+export function describeLimits(plan: AnalysisPlan): string | null {
+  const names = (ids: string[]) => ids.map(formatStore).join(", ");
+  const parts: string[] = [];
+  if (plan.excluded_store_ids.length) parts.push(`tanpa melibatkan ${names(plan.excluded_store_ids)}`);
+  if (plan.only_requested) {
+    parts.push(
+      plan.only_store_ids.length
+        ? `pasangan tukar hanya ${names(plan.only_store_ids)}`
+        : "toko pasangan yang Anda sebut tidak punya pesanan aktif"
+    );
+  }
+  return parts.length ? `Batasan yang dipahami: ${parts.join("; ")}.` : null;
+}
 
 export const PROPOSAL_STATE_TEXT: Record<
   ProposalState,

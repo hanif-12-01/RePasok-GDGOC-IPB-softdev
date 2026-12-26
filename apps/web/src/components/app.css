@@ -487,6 +487,21 @@
     font-weight: 500;
   }
 
+  /* Tanda risiko panjang: boleh turun baris agar tabel muat di layar 320 px. */
+  .flags .badge {
+    white-space: normal;
+  }
+
+  .flags tbody th {
+    white-space: nowrap;
+  }
+
+  @media (max-width: 420px) {
+    .flags tbody th .muted {
+      display: block;
+    }
+  }
+
   /* ---------- antrean ---------- */
 
   .toolbar {
@@ -633,6 +648,10 @@
 
   .instruction .field {
     margin-bottom: 4px;
+  }
+
+  .example {
+    margin-top: 8px;
   }
 
   .chip {

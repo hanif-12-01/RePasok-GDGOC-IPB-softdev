@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddOrderForms } from "@/components/AddOrderForms";
+import { CommandCard } from "@/components/CommandCard";
 import { ErrorNotice } from "@/components/Notice";
 import { OrderPanel, orderState } from "@/components/OrderPanel";
 import { ProtectedPage } from "@/components/ProtectedPage";
@@ -170,6 +171,7 @@ function Queue() {
       <p className="muted">
         Pilih pesanan untuk melihat rincian, mencari jadwal aman, atau menindaklanjuti usulan.
       </p>
+      <CommandCard />
       <div className="toolbar">
         <div className="segmented" role="group" aria-label="Tampilan daftar">
           <button type="button" aria-pressed={tab === "action"} onClick={() => setChosenTab("action")}>

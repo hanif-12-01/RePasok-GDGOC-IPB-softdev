@@ -7,9 +7,10 @@ import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { ScheduleChange } from "@/components/ScheduleChange";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ToolTrail } from "@/components/ToolTrail";
 import { apiMutate, wakeAgent } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDateTime, formatRupiah, formatStore } from "@/lib/format";
+import { formatRupiah, formatStore } from "@/lib/format";
 import { useAction, usePolling, useResource } from "@/lib/hooks";
 import {
   ANALYSIS_STATUS_TEXT,
@@ -17,9 +18,8 @@ import {
   notAllowedText,
   reasonText,
   stageLabel,
+  statusTone,
   SUPERSEDED_CODE,
-  toolLabel,
-  type Tone,
 } from "@/lib/labels";
 import type {
   AnalysisPlan,
@@ -28,26 +28,7 @@ import type {
   ProposalSummary,
 } from "@/lib/types";
 
-function statusTone(status: AnalysisStatusPayload["status"] | undefined): Tone {
-  if (status === "COMPLETED") return "ok";
-  if (status === "FAILED" || status === "INCOMPLETE") return "bad";
-  return status === "CLOSED" || status === "CANCELLED" ? "neutral" : "wait";
-}
-
 /** Jawaban singkat "lalu bagaimana?" untuk tiap keadaan tugas. */
-type ToolEntry = AnalysisStatusPayload["tools"][number];
-
-/** Panggilan berurutan ke alat yang sama dengan hasil yang sama ditulis satu baris. */
-function groupTools(tools: ToolEntry[]): { entry: ToolEntry; times: number }[] {
-  const groups: { entry: ToolEntry; times: number }[] = [];
-  for (const entry of [...tools].sort((a, b) => a.seq - b.seq)) {
-    const last = groups.at(-1);
-    if (last && last.entry.tool === entry.tool && last.entry.result_code === entry.result_code) last.times++;
-    else groups.push({ entry, times: 1 });
-  }
-  return groups;
-}
-
 function headline(data: AnalysisStatusPayload): string {
   if (data.reason_code === SUPERSEDED_CODE) return "Analisis ini diganti karena ada data baru.";
   if (data.proposal_state === "STALE") return "Usulan dari analisis ini tidak berlaku lagi.";
@@ -187,6 +168,14 @@ function Analysis({ jobId }: { jobId: string }) {
     <>
       <p>
         <Link href="/antrean">← Kembali ke Antrean pasokan</Link>
+        {data?.batch_id && (
+          <>
+            {" · "}
+            <Link href={`/rencana/${encodeURIComponent(data.batch_id)}`}>
+              Lihat semua tugas dari perintah ini
+            </Link>
+          </>
+        )}
       </p>
       <ErrorNotice error={error} onRetry={() => void reload()} />
       {!data && loading && <p role="status">Memuat status analisis…</p>}
@@ -284,28 +273,7 @@ function Analysis({ jobId }: { jobId: string }) {
             <summary>
               <h2>Jejak tindakan agen</h2>
             </summary>
-            {data.tools.length === 0 ? (
-              <p>Belum ada alat yang tercatat.</p>
-            ) : (
-              <ol className="events">
-                {groupTools(data.tools).map(({ entry, times }) => (
-                  <li key={entry.seq}>
-                    <time dateTime={entry.occurred_at}>{formatDateTime(entry.occurred_at)}</time>
-                    <span>
-                      <strong>
-                        {toolLabel(entry.tool)}
-                        {times > 1 && ` (${times} kali)`}
-                      </strong>{" "}
-                      <code>{entry.tool}</code>
-                    </span>
-                    <span>
-                      Hasil:{" "}
-                      {entry.result_code === "OK" ? "Berhasil" : reasonText(entry.result_code)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <ToolTrail tools={data.tools} />
             {data.stage && <p className="muted">Tahap terakhir tercatat: {stageLabel(data.stage)}</p>}
           </details>
         </>

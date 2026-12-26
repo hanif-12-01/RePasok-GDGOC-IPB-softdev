@@ -98,6 +98,8 @@ export interface AnalysisPlan {
 export interface AnalysisStatusPayload {
   job_id: string;
   order_id: string;
+  /** Terisi bila tugas ini bagian dari satu perintah untuk banyak pesanan. */
+  batch_id: string | null;
   status: AnalysisStatus;
   stage?: string | null;
   tools: ToolLogEntry[];
@@ -110,6 +112,52 @@ export interface AnalysisStatusPayload {
   pending_inputs: { store_id: string; reason_code: string }[];
   instruction: string | null;
   plan: AnalysisPlan | null;
+}
+
+export type BatchRisk = "AT_RISK" | "AT_RISK_IF_LATE" | "SAFE" | "DATA_UNUSABLE" | "UNCHECKED";
+
+/** Hasil pindaian satu pesanan: tanda saja, tanpa angka stok. */
+export interface BatchOrderFlag {
+  order_id: string;
+  store_id: string;
+  risk: BatchRisk;
+  blocker: string | null;
+}
+
+export interface BatchTask {
+  seq: number;
+  order_id: string;
+  store_id: string;
+  job_id: string;
+  status: AnalysisStatus;
+  reason_code: string | null;
+  proposal_id: string | null;
+  proposal_state: ProposalState | null;
+  partner_order_id: string | null;
+  partner_store_id: string | null;
+  pending_store_ids: string[];
+}
+
+export interface BatchStatusPayload {
+  batch_id: string;
+  instruction: string;
+  /** Status penyusunan tugas; status tiap tugas ada di `tasks`. */
+  status: AnalysisStatus;
+  reason_code: string | null;
+  created_at: string;
+  active: boolean;
+  model_mode: string | null;
+  tools: ToolLogEntry[];
+  plan: AnalysisPlan | null;
+  orders: BatchOrderFlag[];
+  tasks: BatchTask[];
+}
+
+export interface BatchListItem {
+  batch_id: string;
+  instruction: string;
+  status: AnalysisStatus;
+  created_at: string;
 }
 
 export type ProposalState =

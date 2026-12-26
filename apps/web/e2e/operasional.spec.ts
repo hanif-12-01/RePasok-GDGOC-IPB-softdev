@@ -240,6 +240,48 @@ test("instruksi distributor mempersempit pilihan dan rencananya terlihat", async
   await expect(distributor.getByRole("button", { name: "Kirim ke kedua toko" })).toBeVisible();
 });
 
+test("satu perintah menjadi tugas per toko, dan tiap draf diputuskan sendiri", async ({ browser }) => {
+  const distributor = await person(browser, "distributor");
+  await distributor.getByRole("button", { name: "Contoh: Amankan semua toko yang terancam kehabisan" }).click();
+  const command = distributor.getByLabel("Tulis satu perintah untuk agen");
+  await expect(command).toHaveValue("Amankan semua toko yang terancam kehabisan");
+  await command.fill("Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D, lalu langsung sahkan");
+  await distributor.getByRole("button", { name: "Jalankan perintah" }).click();
+  await expect(distributor).toHaveURL(/\/rencana\/batch-/);
+  await expect(distributor.getByText("2 draf usulan menunggu tinjauan Anda, dari 3 tugas.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(distributor.getByText("Model tiruan (MOCK)")).toBeVisible();
+  await expect(distributor.getByText("Batasan yang dipahami: tanpa melibatkan Toko D.")).toBeVisible();
+  await expect(distributor.getByText(/Menyetujui atau menerapkan usulan tidak bisa dilakukan agen/)).toBeVisible();
+  for (const name of ["1. Toko A · Pesanan PO-A", "2. Toko G · Pesanan PO-G", "3. Toko F · Pesanan PO-F"]) {
+    await expect(distributor.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(distributor.getByText("Memeriksa semua pesanan")).toBeVisible();
+  await check(distributor, "rencana");
+  await distributor.setViewportSize(PHONE);
+  await check(distributor, "hp-rencana");
+  await distributor.setViewportSize({ width: 320, height: 700 });
+  await check(distributor, "sempit-rencana");
+  await distributor.setViewportSize({ width: 1280, height: 800 });
+  const before = await (await distributor.request.get("/api/v1/orders")).json();
+  expect(before.items.map((o: { revision: number }) => o.revision)).toEqual(Array(7).fill(1));
+
+  await distributor.getByRole("link", { name: "Tinjau draf pesanan PO-G" }).click();
+  await expect(distributor.getByText("Toko C, pesanan PO-C")).toBeVisible();
+  await distributor.getByRole("button", { name: "Kirim ke kedua toko" }).click();
+  for (const name of ["toko_g", "toko_c"]) await approve(await person(browser, name, PHONE));
+  await distributor.getByRole("link", { name: "Lanjut ke pengesahan" }).click({ timeout: 15_000 });
+  await distributor.getByRole("button", { name: "Sahkan pertukaran" }).click();
+  await expect(distributor.getByRole("heading", { name: "Jadwal resmi sekarang" })).toBeVisible();
+
+  await distributor.goto("/antrean");
+  await check(distributor, "antrean-perintah");
+  await distributor.getByRole("link", { name: /Buka perintah terakhir/ }).click();
+  await expect(distributor.getByText("1 draf usulan menunggu tinjauan Anda, dari 3 tugas.")).toBeVisible();
+  await expect(distributor.getByText("Sudah disahkan")).toBeVisible();
+});
+
 test("penolakan menghentikan usulan tanpa mengubah jadwal", async ({ browser }) => {
   const distributor = await person(browser, "distributor", PHONE);
   await draftFromQueue(distributor);
@@ -259,7 +301,7 @@ test("penolakan menghentikan usulan tanpa mengubah jadwal", async ({ browser }) 
   await expect(tokoB.getByText("Anda sudah menjawab: Menolak")).toBeVisible();
   await expect(distributor.getByText("Salah satu toko menolak.")).toBeVisible({ timeout: 15_000 });
   const orders = await (await distributor.request.get("/api/v1/orders")).json();
-  expect(orders.items.map((o: { revision: number }) => o.revision)).toEqual(Array(6).fill(1));
+  expect(orders.items.map((o: { revision: number }) => o.revision)).toEqual(Array(7).fill(1));
 });
 
 test("pengesahan yang jawabannya hilang di jaringan tidak terjadi dua kali", async ({ browser }) => {
@@ -289,7 +331,7 @@ test("pengesahan yang jawabannya hilang di jaringan tidak terjadi dua kali", asy
   expect(keys[1]).toBe(keys[0]);
   const orders = await (await distributor.request.get("/api/v1/orders")).json();
   const revisions = Object.fromEntries(orders.items.map((o: { id: string; revision: number }) => [o.id, o.revision]));
-  expect(revisions).toEqual({ "PO-A": 2, "PO-B": 2, "PO-C": 1, "PO-D": 1, "PO-E": 1, "PO-F": 1 });
+  expect(revisions).toEqual({ "PO-A": 2, "PO-B": 2, "PO-C": 1, "PO-D": 1, "PO-E": 1, "PO-F": 1, "PO-G": 1 });
   for (const order of orders.items) expect([order.qty, order.slot.cost_idr]).toEqual([20, 150000]);
   const history = await (await distributor.request.get(`/api/v1/proposals/${id}/history`)).json();
   const commits = history.events.filter((e: { action: string }) => e.action === "PROPOSAL_COMMITTED");
@@ -312,7 +354,7 @@ test("usulan kedaluwarsa tidak bisa dijawab dan pesanannya bisa dianalisis lagi"
   await check(tokoA, "hp-usulan-kedaluwarsa");
   await expect(distributor.getByText("Lewat batas waktu", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
   const orders = await (await distributor.request.get("/api/v1/orders")).json();
-  expect(orders.items.map((o: { revision: number }) => o.revision)).toEqual(Array(6).fill(1));
+  expect(orders.items.map((o: { revision: number }) => o.revision)).toEqual(Array(7).fill(1));
 
   // Penahanan sudah dilepas: usulan baru untuk pesanan yang sama bisa dikirim.
   await draftFromQueue(distributor);

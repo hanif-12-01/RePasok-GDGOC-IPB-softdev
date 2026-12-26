@@ -17,6 +17,6 @@ export const NAV_ITEMS: Record<Role, ReadonlyArray<{ href: string; label: string
 
 /** Tujuan setelah masuk. Hanya layar aplikasi yang diterima, jadi tautan luar tidak bisa disisipkan. */
 export function afterLogin(requested: string | null, role: Role): string {
-  const allowed = /^\/(antrean|kondisi-toko|riwayat|(analisis|usulan|pengesahan)(\/[\w-]+)?)$/;
+  const allowed = /^\/(antrean|kondisi-toko|riwayat|(analisis|usulan|pengesahan)(\/[\w-]+)?|rencana\/[\w-]+)$/;
   return requested && allowed.test(requested) ? requested : HOME[role];
 }
