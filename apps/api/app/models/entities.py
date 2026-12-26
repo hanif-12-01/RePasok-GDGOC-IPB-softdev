@@ -164,6 +164,27 @@ class Order(Base):
     )
 
 
+class AgentBatch(Base):
+    """Satu perintah distributor untuk banyak pesanan; dipecah menjadi `agent_jobs`."""
+
+    __tablename__ = "agent_batches"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    distributor_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    instruction: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Status koordinator; status tiap tugas ada di `agent_jobs`.
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    result_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class AgentJob(Base):
     __tablename__ = "agent_jobs"
 
@@ -180,6 +201,11 @@ class AgentJob(Base):
     proposal_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     result_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Terisi bila tugas ini bagian dari satu perintah; `batch_seq` = urutan pengerjaan.
+    batch_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("agent_batches.id"), nullable=True, index=True
+    )
+    batch_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         Index(

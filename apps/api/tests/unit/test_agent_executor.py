@@ -145,8 +145,10 @@ class PolicyMockModel:
         self._runs: list[str] = []
         self._top: str | None = None
         self._last: dict = {}
+        self.options: list[dict] = []  # instruksi sistem dan alat per percakapan
 
-    def new_conversation(self, user_text: str) -> "PolicyMockModel":
+    def new_conversation(self, user_text: str, **options) -> "PolicyMockModel":
+        self.options.append(options)
         self.seen.append(user_text)
         self._opening = user_text
         self._pending, self._runs, self._top, self._last = [], [], None, {}
@@ -158,6 +160,11 @@ class PolicyMockModel:
             name = "rank_candidates"
         if name == "plan_task":
             args = mock_plan(self._opening)
+        elif name == "scan_orders":  # koordinator
+            args = {}
+        elif name == "queue_subtasks":
+            limit = self._last.get("max_subtasks", 0)
+            args = {"order_refs": self._last.get("queueable", [])[:limit]}
         elif name in ("read_case", "find_candidates"):
             args = {"order_ref": "PO-A"}
         elif name == "simulate_pair":
@@ -203,7 +210,7 @@ class ScriptedMockModel:
         self.on_turn = on_turn
         self.turn = 0
 
-    def new_conversation(self, user_text: str) -> "ScriptedMockModel":
+    def new_conversation(self, user_text: str, **options) -> "ScriptedMockModel":
         return self
 
     def next_calls(self, allowed_tools, timeout_seconds):

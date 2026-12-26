@@ -1,0 +1,300 @@
+"""Satu perintah untuk banyak pesanan: `POST /batches`, `GET /batches[/{id}]`, `POST .../cancel`.
+
+API hanya mengantrekan, membaca, dan menghentikan. Agen koordinator di pekerja yang memecah
+perintah menjadi tugas; tiap tugas menghasilkan draf yang tetap diterbitkan, disetujui, dan
+diterapkan manusia satu per satu.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.agent.tools import BATCH_TOOL_NAMES
+from app.api.deps import distributor_read, distributor_write, require_idempotency_key
+from app.api.errors import ApiError, new_trace_id, not_found
+from app.api.v1.analyses import enforce_hourly_limit
+from app.db import get_api_session
+from app.models.entities import (
+    AgentBatch,
+    AgentJob,
+    InputRequest,
+    Order,
+    Proposal,
+    SimulationRun,
+)
+from app.schemas.contracts import (
+    AnalysisPlan,
+    BatchCreateRequest,
+    BatchCreateResponse,
+    BatchListItem,
+    BatchListResponse,
+    BatchOrderFlag,
+    BatchStatusResponse,
+    BatchTask,
+    ToolEvent,
+)
+from app.services.analysis_jobs import ACTIVE_STATUSES
+from app.services.auth import SessionActor
+from app.services.common import new_id, utc_now
+from app.services.idempotency_store import run_idempotent
+from app.services.views import as_utc
+
+router = APIRouter()
+
+# Status yang berarti agen masih akan bekerja tanpa menunggu manusia.
+WORKING_STATUSES = ("QUEUED", "RUNNING")
+RECENT_BATCHES = 5
+
+
+def _find_batch(
+    db: Session, actor: SessionActor, batch_id: str, *, lock: bool = False
+) -> AgentBatch:
+    query = select(AgentBatch).where(
+        AgentBatch.id == batch_id, AgentBatch.distributor_id == actor.distributor_id
+    )
+    if lock:
+        query = query.with_for_update()
+    batch = db.scalars(query).first()
+    if batch is None:
+        raise not_found()
+    return batch
+
+
+def _latest_tasks(db: Session, batch_id: str, *, lock: bool = False) -> list[AgentJob]:
+    """Tugas terbaru tiap urutan; tugas pengganti menggantikan yang lama."""
+    query = (
+        select(AgentJob)
+        .where(AgentJob.batch_id == batch_id)
+        .order_by(AgentJob.batch_seq, AgentJob.created_at, AgentJob.id)
+    )
+    if lock:
+        query = query.with_for_update()
+    return list({job.batch_seq: job for job in db.scalars(query)}.values())
+
+
+def _task(db: Session, job: AgentJob) -> BatchTask:
+    proposal_state = partner_order_id = partner_store_id = None
+    if job.proposal_id:
+        proposal_state, pair = db.execute(
+            select(Proposal.state, SimulationRun.pair_ids)
+            .join(SimulationRun, Proposal.run_id == SimulationRun.id)
+            .where(Proposal.id == job.proposal_id)
+        ).one()
+        partner_order_id = next(
+            (order_id for order_id in pair.get("order_ids", []) if order_id != job.order_id), None
+        )
+        if partner_order_id:
+            partner_store_id = db.scalar(
+                select(Order.store_id).where(Order.id == partner_order_id)
+            )
+    waiting = []
+    if job.status == "WAITING_INPUT":
+        waiting = list(
+            db.scalars(
+                select(InputRequest.store_id)
+                .where(InputRequest.job_id == job.id, InputRequest.answered_at.is_(None))
+                .order_by(InputRequest.store_id)
+            )
+        )
+    return BatchTask(
+        seq=job.batch_seq,
+        order_id=job.order_id,
+        store_id=db.scalar(select(Order.store_id).where(Order.id == job.order_id)),
+        job_id=job.id,
+        status=job.status,
+        reason_code=job.result_code,
+        proposal_id=job.proposal_id,
+        proposal_state=proposal_state,
+        partner_order_id=partner_order_id,
+        partner_store_id=partner_store_id,
+        pending_store_ids=waiting,
+    )
+
+
+def _status(db: Session, batch: AgentBatch) -> BatchStatusResponse:
+    tasks = [_task(db, job) for job in _latest_tasks(db, batch.id)]
+    plan = batch.plan or {}
+    return BatchStatusResponse(
+        batch_id=batch.id,
+        instruction=batch.instruction,
+        status=batch.status,
+        reason_code=batch.result_code,
+        created_at=as_utc(batch.created_at),
+        active=batch.status in WORKING_STATUSES
+        or any(task.status in WORKING_STATUSES for task in tasks),
+        model_mode=next(
+            (mode for step in reversed(batch.steps) if (mode := step.get("model_mode"))), None
+        ),
+        tools=[
+            ToolEvent(
+                seq=step["seq"],
+                tool=step["tool"],
+                result_code=step["result_code"],
+                occurred_at=step["occurred_at"],
+            )
+            for step in batch.steps
+            if step["tool"] in BATCH_TOOL_NAMES
+        ],
+        plan=AnalysisPlan.model_validate(plan) if batch.plan else None,
+        # Hanya tanda risiko dan penghalang; angka stok tidak pernah keluar dari toko.
+        orders=[BatchOrderFlag.model_validate(entry) for entry in plan.get("scan", [])],
+        tasks=tasks,
+    )
+
+
+def _is_busy(db: Session, distributor_id: str) -> bool:
+    coordinating = db.scalar(
+        select(func.count())
+        .select_from(AgentBatch)
+        .where(
+            AgentBatch.distributor_id == distributor_id,
+            AgentBatch.status.in_(WORKING_STATUSES),
+        )
+    )
+    working = db.scalar(
+        select(func.count())
+        .select_from(AgentJob)
+        .join(AgentBatch, AgentJob.batch_id == AgentBatch.id)
+        .where(
+            AgentBatch.distributor_id == distributor_id,
+            AgentJob.status.in_(WORKING_STATUSES),
+        )
+    )
+    return bool(coordinating or working)
+
+
+def _create(
+    db: Session, actor: SessionActor, payload: BatchCreateRequest, trace_id: str
+) -> BatchCreateResponse:
+    # Dua perintah bersamaan dari distributor yang sama diproses bergiliran.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"batch:{actor.distributor_id}"))))
+    if _is_busy(db, actor.distributor_id):
+        raise ApiError(
+            409,
+            "BATCH_ACTIVE",
+            "Perintah sebelumnya masih dikerjakan. Tunggu sampai selesai atau hentikan dulu.",
+        )
+    now = utc_now()
+    batch = AgentBatch(
+        id=new_id("batch"),
+        distributor_id=actor.distributor_id,
+        instruction=payload.instruction,
+        status="QUEUED",
+        attempts=0,
+        trace_id=trace_id,
+        steps=[],
+        created_at=now,
+    )
+    db.add(batch)
+    db.flush()
+    enforce_hourly_limit(db, actor.distributor_id, now)
+    return BatchCreateResponse(batch_id=batch.id, status=batch.status)
+
+
+@router.post(
+    "/batches",
+    status_code=202,
+    response_model=BatchCreateResponse,
+    summary="Antrekan satu perintah untuk banyak pesanan",
+)
+def create_batch(
+    payload: BatchCreateRequest,
+    request: Request,
+    actor: SessionActor = Depends(distributor_write),
+    idempotency_key: str = Depends(require_idempotency_key),
+    db: Session = Depends(get_api_session),
+):
+    trace_id = getattr(request.state, "trace_id", None) or new_trace_id()
+    return run_idempotent(
+        db,
+        actor_id=actor.user_id,
+        operation="batches.create",
+        key=idempotency_key,
+        payload=payload.model_dump(mode="json"),
+        status_code=202,
+        action=lambda: _create(db, actor, payload, trace_id),
+    )
+
+
+@router.get("/batches", response_model=BatchListResponse, summary="Perintah terakhir")
+def list_batches(
+    actor: SessionActor = Depends(distributor_read),
+    db: Session = Depends(get_api_session),
+):
+    batches = db.scalars(
+        select(AgentBatch)
+        .where(AgentBatch.distributor_id == actor.distributor_id)
+        .order_by(AgentBatch.created_at.desc(), AgentBatch.id)
+        .limit(RECENT_BATCHES)
+    )
+    return BatchListResponse(
+        items=[
+            BatchListItem(
+                batch_id=batch.id,
+                instruction=batch.instruction,
+                status=batch.status,
+                created_at=as_utc(batch.created_at),
+            )
+            for batch in batches
+        ]
+    )
+
+
+@router.get(
+    "/batches/{batch_id}",
+    response_model=BatchStatusResponse,
+    summary="Rencana dan tugas dari satu perintah",
+)
+def get_batch(
+    batch_id: str,
+    actor: SessionActor = Depends(distributor_read),
+    db: Session = Depends(get_api_session),
+):
+    return _status(db, _find_batch(db, actor, batch_id))
+
+
+def _cancel(db: Session, actor: SessionActor, batch_id: str) -> BatchStatusResponse:
+    # Perintah dikunci dulu: koordinator tidak bisa mengantrekan tugas sambil dihentikan.
+    batch = _find_batch(db, actor, batch_id, lock=True)
+    coordinating = batch.status in WORKING_STATUSES
+    pending = [
+        job
+        for job in _latest_tasks(db, batch.id, lock=True)
+        if job.status in ACTIVE_STATUSES and job.proposal_id is None
+    ]
+    if not coordinating and not pending:
+        if batch.status != "CANCELLED":
+            raise ApiError(409, "BATCH_NOT_CANCELLABLE", "Perintah sudah selesai dikerjakan.")
+        return _status(db, batch)
+    batch.status = "CANCELLED"
+    batch.result_code = "CANCELLED_BY_USER"
+    batch.lease_until = None
+    for job in pending:
+        job.status = "CANCELLED"
+        job.lease_until = None
+    db.flush()
+    return _status(db, batch)
+
+
+@router.post(
+    "/batches/{batch_id}/cancel",
+    response_model=BatchStatusResponse,
+    summary="Hentikan sisa pekerjaan dari satu perintah",
+)
+def cancel_batch(
+    batch_id: str,
+    actor: SessionActor = Depends(distributor_write),
+    idempotency_key: str = Depends(require_idempotency_key),
+    db: Session = Depends(get_api_session),
+):
+    return run_idempotent(
+        db,
+        actor_id=actor.user_id,
+        operation="batches.cancel",
+        key=idempotency_key,
+        payload={"batch_id": batch_id},
+        status_code=200,
+        action=lambda: _cancel(db, actor, batch_id),
+    )

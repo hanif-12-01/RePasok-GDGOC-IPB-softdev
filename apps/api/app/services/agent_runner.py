@@ -16,7 +16,8 @@ from app.config import get_settings
 
 # Satu permintaan harus selesai jauh sebelum batas fungsi 300 detik: satu tugas paling lama
 # `MAX_ACTIVE_SECONDS`, dan tugas berikutnya tidak dimulai setelah lewat batas ini.
-MAX_JOBS_PER_REQUEST = 3
+# Empat = satu perintah dan tiga tugasnya.
+MAX_JOBS_PER_REQUEST = 4
 START_DEADLINE_SECONDS = 150
 
 

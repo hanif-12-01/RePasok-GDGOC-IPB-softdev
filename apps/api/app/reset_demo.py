@@ -24,7 +24,7 @@ from app.services.views import as_utc
 # Tanpa CASCADE: bila kelak ada tabel lain yang merujuk, perintah gagal alih-alih ikut menghapus.
 OPERATIONAL_MODELS = (
     m.AgentEvent, m.InputRequest, m.Hold, m.Decision, m.Proposal, m.SimulationRun, m.AgentJob,
-    m.AuditEvent, m.IdempotencyRequest, m.StockHead, m.StockSnapshot, m.Order, m.Slot,
+    m.AgentBatch, m.AuditEvent, m.IdempotencyRequest, m.StockHead, m.StockSnapshot, m.Order, m.Slot,
 )
 
 

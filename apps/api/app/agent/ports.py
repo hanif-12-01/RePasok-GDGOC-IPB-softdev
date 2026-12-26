@@ -44,6 +44,28 @@ class JobRecord:
     created_at: datetime
     proposal_id: str | None = None
     result_code: str | None = None
+    batch_id: str | None = None  # bagian dari satu perintah
+
+
+@dataclass(frozen=True)
+class BatchRecord:
+    batch_id: str
+    distributor_id: str
+    instruction: str
+    status: str
+    attempts: int
+    lease_until: datetime | None
+    trace_id: str
+    created_at: datetime
+    result_code: str | None = None
+    plan: dict[str, Any] | None = None
+    steps: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class BatchLease:
+    batch_id: str
+    attempt: int
 
 
 @dataclass(frozen=True)
@@ -75,6 +97,20 @@ class CaseData:
     timezone_name: str
     orders: tuple[OrderBundle, ...]
     rejected_partner_order_ids: frozenset[str] = frozenset()
+    # Hanya untuk tugas bagian dari perintah: pesanan milik tugas atau usulan lain, dan
+    # batasan toko dari perintah itu.
+    reserved_order_ids: frozenset[str] = frozenset()
+    excluded_store_ids: frozenset[str] = frozenset()
+    only_store_ids: frozenset[str] | None = None  # None = tidak dibatasi
+
+
+@dataclass(frozen=True)
+class BatchData:
+    """Potret semua pesanan milik distributor untuk koordinator."""
+
+    timezone_name: str
+    orders: tuple[OrderBundle, ...]
+    open_proposal_order_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -131,7 +167,9 @@ class AgentStore(Protocol):
 
     def get_job(self, job_id: str) -> JobRecord | None: ...
 
-    def load_case(self, order_id: str, now_utc: datetime) -> CaseData | None:
+    def load_case(
+        self, order_id: str, now_utc: datetime, batch_id: str | None = None
+    ) -> CaseData | None:
         """`anchor_version` HARUS dihitung dengan rumus yang sama seperti pembuat tugas:
         `app.services.job_versioning.compute_order_input_version` memakai tanggal lokal
         `now_utc` di `timezone_name` dan `policy_version` yang sama dengan worker.
@@ -177,6 +215,37 @@ class AgentStore(Protocol):
         """Untuk INCOMPLETE, FAILED, CANCELLED."""
         ...
 
+    # --- perintah banyak pesanan (koordinator) ---
+
+    def claim_batch(
+        self, now_utc: datetime, lease_seconds: int, max_recovery_attempts: int
+    ) -> BatchRecord | None:
+        """Seperti `claim_job`, untuk `agent_batches`."""
+        ...
+
+    def get_batch(self, batch_id: str) -> BatchRecord | None: ...
+
+    def load_batch(self, distributor_id: str, now_utc: datetime) -> BatchData: ...
+
+    def record_batch_step(self, lease: BatchLease, step: dict[str, Any]) -> None: ...
+
+    def save_batch_plan(self, lease: BatchLease, plan: dict[str, Any]) -> None: ...
+
+    def queue_subtasks(
+        self,
+        lease: BatchLease,
+        order_ids: Sequence[str],
+        plan: dict[str, Any],
+        now_utc: datetime,
+    ) -> None:
+        """Antrekan satu tugas per pesanan (urutan = `batch_seq`) dan selesaikan perintah,
+        dalam SATU transaksi."""
+        ...
+
+    def finish_batch(
+        self, lease: BatchLease, status: str, result_code: str, plan: dict[str, Any] | None = None
+    ) -> None: ...
+
 
 # --- Port model -----------------------------------------------------------------
 
@@ -200,4 +269,12 @@ class ModelClient(Protocol):
     mode: str  # "LIVE" hanya untuk panggilan Gemini nyata; selain itu "MOCK"
     model_name: str
 
-    def new_conversation(self, user_text: str) -> ModelConversation: ...
+    def new_conversation(
+        self,
+        user_text: str,
+        *,
+        system_instruction: str | None = None,
+        tools: Sequence[Any] | None = None,
+    ) -> ModelConversation:
+        """Tanpa argumen tambahan: percakapan analisis satu pesanan."""
+        ...

@@ -318,7 +318,7 @@ def test_stock_with_other_unit_is_rejected(store, world, store_id):
             for e in _all(world, AgentEvent, job_id=job_id)
             if e.tool == "find_candidates"
         )
-        assert find.payload_redacted["excluded_reasons"] == {"STOCK_UNIT_MISMATCH": 1}
+        assert find.payload_redacted["excluded_reasons"] == {"STOCK_UNIT_MISMATCH": 1, "SAME_ETA_DATE": 1}
 
 
 def test_rejected_pair_is_not_offered_again(store, world):

@@ -36,8 +36,8 @@ from app.services.proposal_state import SYSTEM_ACTOR, record_audit, release_hold
 OPEN_PROPOSAL_STATES = ("DRAFT", "PENDING", "READY")
 SUPERSEDED_CODE = "SUPERSEDED_BY_NEW_DATA"
 
-# (order_id jangkar, tujuan) yang perlu dianalisis ulang.
-Requeue = set[tuple[str, str]]
+# (order_id jangkar, tujuan, batch_id, batch_seq) yang perlu dianalisis ulang.
+Requeue = set[tuple[str, str, str | None, int | None]]
 
 
 def _lock_jobs(db: Session, condition: ColumnElement[bool]) -> list[AgentJob]:
@@ -51,7 +51,7 @@ def _supersede(job: AgentJob, requeue: Requeue) -> None:
     job.status = "CLOSED"
     job.result_code = SUPERSEDED_CODE
     job.lease_until = None
-    requeue.add((job.order_id, job.goal))
+    requeue.add((job.order_id, job.goal, job.batch_id, job.batch_seq))
 
 
 def _replace_jobs(db: Session, jobs: list[AgentJob]) -> Requeue:
@@ -93,7 +93,14 @@ def _stale_proposals(
 ) -> Requeue:
     """`involves` menerima `simulation_runs.snapshot_ids`, berbentuk {order_id: snapshot_id}."""
     rows = db.execute(
-        select(Proposal.id, SimulationRun.snapshot_ids, AgentJob.order_id, AgentJob.goal)
+        select(
+            Proposal.id,
+            SimulationRun.snapshot_ids,
+            AgentJob.order_id,
+            AgentJob.goal,
+            AgentJob.batch_id,
+            AgentJob.batch_seq,
+        )
         .join(SimulationRun, Proposal.run_id == SimulationRun.id)
         .join(AgentJob, SimulationRun.job_id == AgentJob.id)
         .where(Proposal.state.in_(OPEN_PROPOSAL_STATES))
@@ -118,15 +125,21 @@ def _stale_proposals(
             proposal_id=proposal_id,
             after={"reason_code": "SOURCE_DATA_CHANGED"},
         )
-    return {(affected[pid].order_id, affected[pid].goal) for pid in stale_ids}
+    return {
+        (row.order_id, row.goal, row.batch_id, row.batch_seq)
+        for row in (affected[pid] for pid in stale_ids)
+    }
 
 
 def _enqueue_again(db: Session, requeue: Requeue, trace_id: str) -> None:
-    for order_id, goal in sorted(requeue):
+    # Urutan ID pesanan lalu tujuan; batch_id boleh kosong, jadi tidak ikut diurutkan.
+    for order_id, goal, batch_id, batch_seq in sorted(requeue, key=lambda item: item[:2]):
         row = db.execute(
             select(Order, Slot).join(Slot, Order.slot_id == Slot.id).where(Order.id == order_id)
         ).one()
-        enqueue_analysis(db, row.Order, row.Slot, goal, trace_id)
+        enqueue_analysis(
+            db, row.Order, row.Slot, goal, trace_id, batch_id=batch_id, batch_seq=batch_seq
+        )
 
 
 def apply_stock_change(db: Session, store_id: str, sku: str, trace_id: str) -> None:

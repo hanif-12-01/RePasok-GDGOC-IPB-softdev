@@ -5,7 +5,7 @@ API hanya mengantrekan, membaca, dan membatalkan tugas; pekerja (`app/agent`) ya
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
@@ -16,7 +16,15 @@ from app.agent.tools import ALLOWED_TOOL_NAMES
 from app.api.deps import distributor_read, distributor_write, require_idempotency_key
 from app.api.errors import ApiError, new_trace_id, not_found, rate_limited
 from app.db import get_api_session
-from app.models.entities import AgentEvent, AgentJob, InputRequest, Order, Proposal, Slot
+from app.models.entities import (
+    AgentBatch,
+    AgentEvent,
+    AgentJob,
+    InputRequest,
+    Order,
+    Proposal,
+    Slot,
+)
 from app.schemas.contracts import (
     AnalysisCreateRequest,
     AnalysisCreateResponse,
@@ -73,6 +81,7 @@ def _status(db: Session, job: AgentJob) -> AnalysisStatusResponse:
         select(AgentEvent).where(AgentEvent.job_id == job.id).order_by(AgentEvent.seq)
     ).all()
     proposal_state = None
+    batch = db.get(AgentBatch, job.batch_id) if job.batch_id else None
     if job.proposal_id:
         proposal_state = db.scalar(select(Proposal.state).where(Proposal.id == job.proposal_id))
     return AnalysisStatusResponse(
@@ -108,8 +117,14 @@ def _status(db: Session, job: AgentJob) -> AnalysisStatusResponse:
             )
             if job.status == "WAITING_INPUT"
         ],
-        instruction=None if job.goal in DEFAULT_GOALS else job.goal,
-        plan=next(
+        batch_id=job.batch_id,
+        # Tugas bagian dari perintah menampilkan perintah dan batasan milik perintahnya.
+        instruction=batch.instruction
+        if batch
+        else (None if job.goal in DEFAULT_GOALS else job.goal),
+        plan=AnalysisPlan.model_validate(batch.plan)
+        if batch and batch.plan
+        else next(
             (
                 AnalysisPlan.model_validate(event.payload_redacted)
                 for event in reversed(events)
@@ -117,6 +132,32 @@ def _status(db: Session, job: AgentJob) -> AnalysisStatusResponse:
             ),
             None,
         ),
+    )
+
+
+def enforce_hourly_limit(db: Session, distributor_id: str, now: datetime) -> None:
+    """Analisis dan perintah dalam satu jam terakhir, termasuk yang baru dibuat."""
+    window = timedelta(hours=1)
+    jobs, oldest_job = db.execute(
+        select(func.count(), func.min(AgentJob.created_at))
+        .select_from(AgentJob)
+        .join(Order, AgentJob.order_id == Order.id)
+        .join(Slot, Order.slot_id == Slot.id)
+        .where(Slot.distributor_id == distributor_id, AgentJob.created_at > now - window)
+    ).one()
+    batches, oldest_batch = db.execute(
+        select(func.count(), func.min(AgentBatch.created_at))
+        .select_from(AgentBatch)
+        .where(AgentBatch.distributor_id == distributor_id, AgentBatch.created_at > now - window)
+    ).one()
+    if jobs + batches <= MAX_ANALYSES_PER_HOUR:
+        return
+    oldest = min(value for value in (oldest_job, oldest_batch) if value is not None)
+    wait = int((as_utc(oldest) + window - now).total_seconds()) + 1
+    raise rate_limited(
+        f"Batas {MAX_ANALYSES_PER_HOUR} analisis per jam tercapai. "
+        f"Coba lagi dalam {wait // 60 + 1} menit.",
+        wait,
     )
 
 
@@ -134,24 +175,7 @@ def _enqueue(
 
     job = enqueue_analysis(db, order, slot, payload.goal, trace_id)
     if job.trace_id == trace_id:  # tugas baru, bukan tugas aktif yang sudah ada
-        window = timedelta(hours=1)
-        recent, oldest = db.execute(
-            select(func.count(), func.min(AgentJob.created_at))
-            .select_from(AgentJob)
-            .join(Order, AgentJob.order_id == Order.id)
-            .join(Slot, Order.slot_id == Slot.id)
-            .where(
-                Slot.distributor_id == actor.distributor_id,
-                AgentJob.created_at > job.created_at - window,
-            )
-        ).one()
-        if recent > MAX_ANALYSES_PER_HOUR:
-            wait = int((as_utc(oldest) + window - job.created_at).total_seconds()) + 1
-            raise rate_limited(
-                f"Batas {MAX_ANALYSES_PER_HOUR} analisis per jam tercapai. "
-                f"Coba lagi dalam {wait // 60 + 1} menit.",
-                wait,
-            )
+        enforce_hourly_limit(db, actor.distributor_id, job.created_at)
     return AnalysisCreateResponse(job_id=job.id, status=job.status)
 
 

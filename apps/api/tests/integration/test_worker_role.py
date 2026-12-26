@@ -32,11 +32,16 @@ READABLE = {
     "simulation_runs",
     "agent_jobs",
     "agent_events",
+    "agent_batches",
     "worker_status",
 }
-INSERTABLE = {"agent_events", "simulation_runs", "proposals", "input_requests", "worker_status"}
+# `agent_jobs`: koordinator mengantrekan tugas dari satu perintah.
+INSERTABLE = {
+    "agent_events", "simulation_runs", "proposals", "input_requests", "worker_status", "agent_jobs",
+}
 UPDATABLE_COLUMNS = {
     "agent_jobs": {"status", "attempts", "lease_until", "proposal_id", "result_code"},
+    "agent_batches": {"status", "result_code", "attempts", "lease_until", "plan", "steps"},
     "stock_heads": {"updated_at"},
     "worker_status": {"model_mode", "seen_at"},
 }
@@ -90,6 +95,8 @@ def test_privileges_are_exactly_the_minimum(world):
         "UPDATE slots SET eta_date = eta_date",
         "INSERT INTO slots DEFAULT VALUES",
         "DELETE FROM slots",
+        "UPDATE agent_batches SET instruction = 'x'",
+        "INSERT INTO agent_batches DEFAULT VALUES",
         "SELECT * FROM users",
         "SELECT * FROM sessions",
         "CREATE TABLE curang (id int)",

@@ -9,6 +9,9 @@ from zoneinfo import ZoneInfo
 
 from app.agent import constants as c
 from app.agent.ports import (
+    BatchData,
+    BatchLease,
+    BatchRecord,
     CaseData,
     EventRecord,
     InputRequest,
@@ -73,6 +76,7 @@ class InMemoryAgentStore:
         self.runs: dict[str, SimulationRunRecord] = {}
         self.drafts: dict[str, DraftRecord] = {}
         self.input_requests: dict[str, tuple[InputRequest, ...]] = {}
+        self.batches: dict[str, BatchRecord] = {}
         self._snapshot_seq = 0
 
     # --- penyiapan data tes ---------------------------------------------------
@@ -162,6 +166,8 @@ class InMemoryAgentStore:
             )
             if job.status != c.JOB_STATUS_QUEUED and not expired:
                 continue
+            if self._waits_for_sibling(job):
+                continue
             if expired and job.attempts > max_recovery_attempts:
                 self.jobs[job.job_id] = replace(
                     job,
@@ -183,7 +189,9 @@ class InMemoryAgentStore:
     def get_job(self, job_id: str) -> JobRecord | None:
         return self.jobs.get(job_id)
 
-    def load_case(self, order_id: str, now_utc: datetime) -> CaseData | None:
+    def load_case(
+        self, order_id: str, now_utc: datetime, batch_id: str | None = None
+    ) -> CaseData | None:
         anchor = self.orders.get(order_id)
         if anchor is None:
             return None
@@ -201,6 +209,145 @@ class InMemoryAgentStore:
             timezone_name=self.timezone_name,
             orders=tuple(self._bundle(o) for o in self.orders.values() if o.sku == anchor.sku),
             rejected_partner_order_ids=rejected,
+            **self._batch_limits(batch_id, order_id),
+        )
+
+    def _batch_limits(self, batch_id: str | None, anchor_id: str) -> dict:
+        if batch_id is None:
+            return {}
+        plan = self.batches[batch_id].plan or {}
+        siblings = {j.order_id for j in self.jobs.values() if j.batch_id == batch_id}
+        return {
+            "reserved_order_ids": frozenset(
+                (siblings | self._open_proposal_orders()) - {anchor_id}
+            ),
+            "excluded_store_ids": frozenset(plan.get("excluded_store_ids", [])),
+            "only_store_ids": (
+                frozenset(plan.get("only_store_ids", [])) if plan.get("only_requested") else None
+            ),
+        }
+
+    def _open_proposal_orders(self) -> set[str]:
+        return {
+            order_id
+            for draft in self.drafts.values()
+            if draft.state in ("DRAFT", "PENDING", "READY")
+            for order_id in (self.runs[draft.run_id].order_a_id, self.runs[draft.run_id].order_b_id)
+        }
+
+    def _waits_for_sibling(self, job: JobRecord) -> bool:
+        if job.batch_id is None:
+            return False
+        order = [j for j in self.jobs.values() if j.batch_id == job.batch_id]
+        order.sort(key=lambda j: (j.created_at, j.job_id))
+        earlier = order[: order.index(job)]
+        return any(j.status in (c.JOB_STATUS_QUEUED, c.JOB_STATUS_RUNNING) for j in earlier)
+
+    # --- perintah banyak pesanan ----------------------------------------------
+
+    def create_batch(
+        self, batch_id: str, instruction: str, now_utc: datetime, distributor_id: str = "dist-1"
+    ) -> BatchRecord:
+        batch = BatchRecord(
+            batch_id=batch_id,
+            distributor_id=distributor_id,
+            instruction=instruction,
+            status=c.JOB_STATUS_QUEUED,
+            attempts=0,
+            lease_until=None,
+            trace_id=f"trace-{batch_id}",
+            created_at=now_utc,
+        )
+        self.batches[batch_id] = batch
+        return batch
+
+    def claim_batch(
+        self, now_utc: datetime, lease_seconds: int, max_recovery_attempts: int
+    ) -> BatchRecord | None:
+        for batch in sorted(self.batches.values(), key=lambda b: (b.created_at, b.batch_id)):
+            expired = (
+                batch.status == c.JOB_STATUS_RUNNING
+                and batch.lease_until is not None
+                and batch.lease_until <= now_utc
+            )
+            if batch.status != c.JOB_STATUS_QUEUED and not expired:
+                continue
+            if expired and batch.attempts > max_recovery_attempts:
+                self.batches[batch.batch_id] = replace(
+                    batch,
+                    status=c.JOB_STATUS_FAILED,
+                    result_code="RECOVERY_EXHAUSTED",
+                    lease_until=None,
+                )
+                continue
+            claimed = replace(
+                batch,
+                status=c.JOB_STATUS_RUNNING,
+                attempts=batch.attempts + 1,
+                lease_until=now_utc + timedelta(seconds=lease_seconds),
+            )
+            self.batches[batch.batch_id] = claimed
+            return claimed
+        return None
+
+    def get_batch(self, batch_id: str) -> BatchRecord | None:
+        return self.batches.get(batch_id)
+
+    def load_batch(self, distributor_id: str, now_utc: datetime) -> BatchData:
+        return BatchData(
+            timezone_name=self.timezone_name,
+            orders=tuple(
+                self._bundle(o)
+                for o in self.orders.values()
+                if self.slots[o.slot_id].distributor_id == distributor_id
+            ),
+            open_proposal_order_ids=frozenset(self._open_proposal_orders()),
+        )
+
+    def _fence_batch(self, lease: BatchLease, *, running: bool) -> BatchRecord:
+        batch = self.batches.get(lease.batch_id)
+        if batch is None or batch.attempts != lease.attempt:
+            raise LeaseLost(lease.batch_id)
+        if running and batch.status != c.JOB_STATUS_RUNNING:
+            raise LeaseLost(lease.batch_id)
+        return batch
+
+    def record_batch_step(self, lease: BatchLease, step: dict) -> None:
+        batch = self._fence_batch(lease, running=False)
+        self.batches[lease.batch_id] = replace(batch, steps=(*batch.steps, step))
+
+    def save_batch_plan(self, lease: BatchLease, plan: dict) -> None:
+        batch = self._fence_batch(lease, running=True)
+        self.batches[lease.batch_id] = replace(batch, plan=dict(plan))
+
+    def queue_subtasks(
+        self, lease: BatchLease, order_ids: Sequence[str], plan: dict, now_utc: datetime
+    ) -> None:
+        batch = self._fence_batch(lease, running=True)
+        for seq, order_id in enumerate(order_ids, 1):
+            job_id = f"{lease.batch_id}-{seq}"
+            job = self.create_job(job_id, order_id, now_utc, goal=lease.batch_id)
+            self.jobs[job_id] = replace(
+                job, batch_id=lease.batch_id, created_at=now_utc + timedelta(microseconds=seq)
+            )
+        self.batches[lease.batch_id] = replace(
+            batch,
+            plan=dict(plan),
+            status=c.JOB_STATUS_COMPLETED,
+            result_code="SUBTASKS_QUEUED",
+            lease_until=None,
+        )
+
+    def finish_batch(
+        self, lease: BatchLease, status: str, result_code: str, plan: dict | None = None
+    ) -> None:
+        batch = self._fence_batch(lease, running=True)
+        self.batches[lease.batch_id] = replace(
+            batch,
+            status=status,
+            result_code=result_code,
+            lease_until=None,
+            plan=dict(plan) if plan is not None else batch.plan,
         )
 
     def list_events(self, job_id: str) -> Sequence[EventRecord]:
@@ -241,7 +388,7 @@ class InMemoryAgentStore:
         run = self.runs[run_id]
         if run.job_id != lease.job_id:
             raise ValueError("run_id bukan milik tugas ini.")
-        case = self.load_case(job.order_id, now_utc)
+        case = self.load_case(job.order_id, now_utc, job.batch_id)
         if case is None or not verify(case):
             raise StaleData(run_id)
         existing = next(

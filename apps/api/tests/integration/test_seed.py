@@ -19,6 +19,6 @@ def test_seed_is_idempotent(clean_db):
             ]
 
     seed_demo_data()
-    assert counts() == [7, 7, 6, 6, 6, 6]
+    assert counts() == [8, 8, 7, 7, 7, 7]
     seed_demo_data()
-    assert counts() == [7, 7, 6, 6, 6, 6]
+    assert counts() == [8, 8, 7, 7, 7, 7]

@@ -276,7 +276,15 @@ def _fail_as_stale(db: Session, case: _Case, reason: str, trace_id: str) -> None
     db.flush()
     anchor_id = case.job.order_id
     anchor = db.get(Order, anchor_id)
-    enqueue_analysis(db, anchor, db.get(Slot, anchor.slot_id), case.job.goal, trace_id)
+    enqueue_analysis(
+        db,
+        anchor,
+        db.get(Slot, anchor.slot_id),
+        case.job.goal,
+        trace_id,
+        batch_id=case.job.batch_id,
+        batch_seq=case.job.batch_seq,
+    )
     raise PersistThenFail(_error("STALE"))
 
 

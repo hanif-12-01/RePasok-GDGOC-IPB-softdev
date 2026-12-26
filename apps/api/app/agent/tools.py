@@ -72,6 +72,27 @@ ALLOWED_TOOLS: tuple[ToolSpec, ...] = (
 
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(spec.name for spec in ALLOWED_TOOLS)
 
+# Alat agen koordinator: memecah satu perintah menjadi satu tugas per pesanan.
+BATCH_TOOLS: tuple[ToolSpec, ...] = (
+    ALLOWED_TOOLS[0],  # plan_task
+    ToolSpec(
+        name="scan_orders",
+        required_args=(),
+        description=(
+            "Memeriksa semua pesanan: mana yang terancam kehabisan dan mana yang bisa dikerjakan."
+        ),
+    ),
+    ToolSpec(
+        name="queue_subtasks",
+        required_args=("order_refs",),
+        description=(
+            "Menyusun daftar tugas, satu per pesanan, urut dari yang dikerjakan lebih dulu. "
+            "order_refs hanya boleh berisi kode pada daftar queueable."
+        ),
+    ),
+)
+BATCH_TOOL_NAMES: frozenset[str] = frozenset(spec.name for spec in BATCH_TOOLS)
+
 # Daftar eksplisit kemampuan terlarang untuk pemeriksaan keamanan otomatis.
 FORBIDDEN_TOOL_NAMES: frozenset[str] = frozenset(
     {
@@ -129,11 +150,11 @@ NOT_ALLOWED_CODES: tuple[str, ...] = (
     "UNSUPPORTED",
 )
 # Argumen berbentuk daftar; `LIST_LIMIT` mencegah daftar yang tidak masuk akal.
-LIST_ARGS: tuple[str, ...] = ("run_refs", "excluded_refs", "only_refs", "not_allowed")
+LIST_ARGS: tuple[str, ...] = ("run_refs", "excluded_refs", "only_refs", "not_allowed", "order_refs")
 LIST_LIMIT = 30
 
 
-def tool_declarations() -> list[dict[str, Any]]:
+def tool_declarations(specs: tuple[ToolSpec, ...] = ALLOWED_TOOLS) -> list[dict[str, Any]]:
     """Deklarasi alat dalam JSON Schema (netral terhadap SDK)."""
     enums: dict[tuple[str, str], tuple[str, ...]] = {
         ("request_input", "field"): INPUT_FIELDS,
@@ -141,7 +162,7 @@ def tool_declarations() -> list[dict[str, Any]]:
         ("close_case", "reason_code"): CLOSE_REASON_CODES,
     }
     declarations: list[dict[str, Any]] = []
-    for spec in ALLOWED_TOOLS:
+    for spec in specs:
         properties: dict[str, Any] = {}
         for arg in spec.required_args + spec.optional_args:
             if arg in LIST_ARGS:
@@ -167,17 +188,19 @@ def tool_declarations() -> list[dict[str, Any]]:
     return declarations
 
 
-def validate_tool_call(tool_name: str, args: dict[str, Any]) -> None:
+def validate_tool_call(
+    tool_name: str, args: dict[str, Any], specs: tuple[ToolSpec, ...] = ALLOWED_TOOLS
+) -> None:
     """Validasi nama alat, argumen wajib/asing, dan tipe dasar sebelum eksekusi server.
 
     Lingkup tugas dan urutan tahap diperiksa oleh `executor.ToolExecutor`.
     """
-    if tool_name in FORBIDDEN_TOOL_NAMES or tool_name not in ALLOWED_TOOL_NAMES:
+    spec = next((item for item in specs if item.name == tool_name), None)
+    if tool_name in FORBIDDEN_TOOL_NAMES or spec is None:
         raise ValueError(f"Alat tidak diizinkan untuk model: {tool_name!r}")
     if not isinstance(args, dict):
         raise ValueError(f"Argumen untuk {tool_name} harus berupa dict.")
 
-    spec = next(item for item in ALLOWED_TOOLS if item.name == tool_name)
     missing = [key for key in spec.required_args if key not in args]
     unexpected = [key for key in args if key not in spec.required_args + spec.optional_args]
     if missing:

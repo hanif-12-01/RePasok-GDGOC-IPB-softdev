@@ -208,6 +208,8 @@ class AnalysisPlan(BaseModel):
 class AnalysisStatusResponse(BaseModel):
     job_id: str
     order_id: str
+    # Terisi bila tugas ini bagian dari satu perintah untuk banyak pesanan.
+    batch_id: str | None = None
     status: str
     stage: str | None = None
     tools: list[ToolEvent] = Field(default_factory=list)
@@ -225,6 +227,69 @@ class AnalysisStatusResponse(BaseModel):
     instruction: str | None = None
     # Null sampai agen selesai menyusun rencana, atau bila tidak ada instruksi.
     plan: AnalysisPlan | None = None
+
+
+# --- Perintah untuk banyak pesanan ---
+
+
+class BatchCreateRequest(BaseModel):
+    instruction: Str128
+
+
+class BatchCreateResponse(BaseModel):
+    batch_id: str
+    status: JobStatus
+
+
+class BatchOrderFlag(BaseModel):
+    """Hasil pindaian satu pesanan: tanda saja, tanpa angka stok."""
+
+    order_id: str
+    store_id: str
+    # AT_RISK, AT_RISK_IF_LATE, SAFE, DATA_UNUSABLE, atau UNCHECKED.
+    risk: str
+    blocker: str | None = None
+
+
+class BatchTask(BaseModel):
+    seq: int
+    order_id: str
+    store_id: str
+    job_id: str
+    status: str
+    reason_code: str | None = None
+    proposal_id: str | None = None
+    proposal_state: str | None = None
+    partner_order_id: str | None = None
+    partner_store_id: str | None = None
+    pending_store_ids: list[str] = Field(default_factory=list)
+
+
+class BatchStatusResponse(BaseModel):
+    batch_id: str
+    instruction: str
+    # Status koordinator; status tiap tugas ada di `tasks`.
+    status: str
+    reason_code: str | None = None
+    created_at: datetime
+    # Benar selama agen masih akan bekerja (layar perlu terus memperbarui).
+    active: bool
+    model_mode: str | None = None
+    tools: list[ToolEvent] = Field(default_factory=list)
+    plan: AnalysisPlan | None = None
+    orders: list[BatchOrderFlag] = Field(default_factory=list)
+    tasks: list[BatchTask] = Field(default_factory=list)
+
+
+class BatchListItem(BaseModel):
+    batch_id: str
+    instruction: str
+    status: str
+    created_at: datetime
+
+
+class BatchListResponse(BaseModel):
+    items: list[BatchListItem]
 
 
 # --- Usulan ---

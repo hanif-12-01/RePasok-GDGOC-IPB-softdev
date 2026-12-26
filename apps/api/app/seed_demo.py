@@ -2,11 +2,12 @@
 
 Draf Teknis 0.1 hlm. 2, 5, 11:
 - Hanya pada lingkungan `local`/`demo` dengan `ALLOW_DEMO_SEED=true`.
-- Satu distributor, toko A–F, akun `distributor` dan `toko_a` sampai `toko_f`
+- Satu distributor, toko A–G, akun `distributor` dan `toko_a` sampai `toko_g`
   dengan sandi dari env `DEMO_PASSWORD` (tidak pernah dicetak).
-- Hari ke-1 = hari ini di Asia/Makassar. Slot A tiba hari ke-6; B sampai F hari ke-2.
+- Hari ke-1 = hari ini di Asia/Makassar. Slot A dan G tiba hari ke-6; B sampai F hari ke-2.
 - Lima calon pasangan A: B terbaik, C dan D juga aman, E berisiko bila kiriman telat,
   F kehabisan stok bila kirimannya diundur.
+- G juga terancam kehabisan: untuk uji satu perintah yang menghasilkan lebih dari satu tugas.
 
 Idempoten: baris yang sudah ada tidak diubah (kecuali sandi demo yang tidak lagi cocok), jadi
 tanggal dan waktu stok TIDAK ikut bergeser saat dijalankan ulang di hari lain.
@@ -57,6 +58,7 @@ DEMO_STORES: tuple[DemoStore, ...] = (
     DemoStore("d", available=26, capacity=40, daily_demand=2, delivery_day=2),
     DemoStore("e", available=32, capacity=40, daily_demand=5, delivery_day=2),
     DemoStore("f", available=8, capacity=40, daily_demand=3, delivery_day=2),
+    DemoStore("g", available=13, capacity=30, daily_demand=4, delivery_day=6),
 )
 
 

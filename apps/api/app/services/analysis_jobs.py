@@ -15,10 +15,20 @@ from app.services.job_versioning import compute_order_input_version
 ACTIVE_STATUSES = ("QUEUED", "RUNNING", "WAITING_INPUT")
 
 
-def enqueue_analysis(db: Session, order: Order, slot: Slot, goal: str, trace_id: str) -> AgentJob:
+def enqueue_analysis(
+    db: Session,
+    order: Order,
+    slot: Slot,
+    goal: str,
+    trace_id: str,
+    *,
+    batch_id: str | None = None,
+    batch_seq: int | None = None,
+) -> AgentJob:
     """Antrekan tugas untuk data pesanan terkini. Pemanggil yang commit.
 
     Bila sudah ada tugas aktif identik (pesanan, tujuan, versi data), tugas itu dikembalikan.
+    `batch_id`/`batch_seq` diteruskan agar tugas pengganti tetap bagian dari perintahnya.
     """
     settings = get_settings()
     now = utc_now()
@@ -34,6 +44,8 @@ def enqueue_analysis(db: Session, order: Order, slot: Slot, goal: str, trace_id:
         attempts=0,
         trace_id=trace_id,
         created_at=now,
+        batch_id=batch_id,
+        batch_seq=batch_seq,
     )
     try:
         with db.begin_nested():

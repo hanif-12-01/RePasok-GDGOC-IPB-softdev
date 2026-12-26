@@ -8,6 +8,10 @@ MAX_CANDIDATES = 5
 MAX_TOOL_CALLS = 14
 MAX_ACTIVE_SECONDS = 60  # Tidak termasuk waktu tunggu manusia (WAITING_INPUT).
 
+# Satu perintah untuk banyak pesanan: tiga tugas muat dalam satu permintaan `/agent/run`.
+MAX_BATCH_TASKS = 3
+MAX_BATCH_TOOL_CALLS = 6
+
 # Batas sewa dan pemulihan antrean PostgreSQL
 WORKER_LEASE_SECONDS = 90
 MAX_RECOVERY_ATTEMPTS = 1

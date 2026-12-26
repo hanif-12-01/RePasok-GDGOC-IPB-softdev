@@ -21,7 +21,7 @@ from google.genai import types
 
 from app.agent.ports import ModelToolCall
 from app.agent.prompts import SYSTEM_INSTRUCTION_DRAFT
-from app.agent.tools import tool_declarations
+from app.agent.tools import ALLOWED_TOOLS, tool_declarations
 from app.config import get_settings
 
 # Asumsi: API menolak tenggat yang terlalu pendek; executor tetap menegakkan 60 detik.
@@ -31,9 +31,18 @@ THINKING_LEVEL = types.ThinkingLevel.LOW
 
 
 class GeminiConversation:
-    def __init__(self, client: Any, model_name: str, user_text: str) -> None:
+    def __init__(
+        self,
+        client: Any,
+        model_name: str,
+        user_text: str,
+        system_instruction: str = SYSTEM_INSTRUCTION_DRAFT,
+        tools: Sequence[Any] = ALLOWED_TOOLS,
+    ) -> None:
         self._client = client
         self._model = model_name
+        self._system_instruction = system_instruction
+        self._tools = tuple(tools)
         self._contents: list[types.Content] = [
             types.Content(role="user", parts=[types.Part.from_text(text=user_text)])
         ]
@@ -47,11 +56,11 @@ class GeminiConversation:
                 description=d["description"],
                 parameters_json_schema=d["parameters"],
             )
-            for d in tool_declarations()
+            for d in tool_declarations(self._tools)
         ]
         timeout_ms = int(max(timeout_seconds, MIN_REQUEST_TIMEOUT_SECONDS) * 1000)
         return types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION_DRAFT,
+            system_instruction=self._system_instruction,
             tools=[types.Tool(function_declarations=declarations)],
             tool_config=types.ToolConfig(
                 function_calling_config=types.FunctionCallingConfig(
@@ -109,5 +118,17 @@ class GeminiManualAdapter:
             self.mode = "LIVE"
         self._client = client
 
-    def new_conversation(self, user_text: str) -> GeminiConversation:
-        return GeminiConversation(self._client, self.model_name, user_text)
+    def new_conversation(
+        self,
+        user_text: str,
+        *,
+        system_instruction: str | None = None,
+        tools: Sequence[Any] | None = None,
+    ) -> GeminiConversation:
+        return GeminiConversation(
+            self._client,
+            self.model_name,
+            user_text,
+            system_instruction or SYSTEM_INSTRUCTION_DRAFT,
+            tools or ALLOWED_TOOLS,
+        )

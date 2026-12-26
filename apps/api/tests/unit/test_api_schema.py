@@ -42,7 +42,10 @@ def _schema_items(sql: str) -> set[str]:
                     f"{name}: {line.strip().rstrip(',')}" for line in body.splitlines() if line.strip()
                 )
         elif statement.startswith(("CREATE INDEX", "CREATE UNIQUE INDEX", "ALTER TABLE")):
-            items.add(" ".join(statement.split()))
+            line = " ".join(statement.split())
+            # Kolom/constraint tambahan disamakan dengan bentuk di dalam CREATE TABLE.
+            added = re.match(r"ALTER TABLE (\w+) ADD (?:COLUMN )?((?!COLUMN).+)$", line)
+            items.add(f"{added.group(1)}: {added.group(2)}" if added else line)
     return items
 
 

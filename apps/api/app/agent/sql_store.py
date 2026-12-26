@@ -2,9 +2,11 @@
 
 Hak yang dibutuhkan (diuji di `tests/integration/test_agent_sql_store.py`):
 - SELECT: orders, slots, stock_heads, stock_snapshots, holds, proposals,
-  simulation_runs, agent_jobs, agent_events.
-- INSERT: agent_events, simulation_runs, proposals, input_requests.
+  simulation_runs, agent_jobs, agent_events, agent_batches.
+- INSERT: agent_events, simulation_runs, proposals, input_requests, agent_jobs (tugas
+  bagian dari perintah).
 - UPDATE (status, attempts, lease_until, proposal_id, result_code): agent_jobs.
+- UPDATE (status, result_code, attempts, lease_until, plan, steps): agent_batches.
 - SELECT, INSERT, UPDATE: worker_status (tanda hidup).
 - UPDATE (updated_at): stock_heads — tidak pernah ditulis; PostgreSQL mensyaratkan
   hak UPDATE untuk `SELECT ... FOR SHARE`, yang menyerialkan penulisan draf
@@ -19,13 +21,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import Engine, and_, func, insert, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.agent import constants as c
 from app.agent.ports import (
+    BatchData,
+    BatchLease,
+    BatchRecord,
     CaseData,
     EventRecord,
     InputRequest,
@@ -39,6 +45,7 @@ from app.agent.ports import (
 from app.domain.types import DeliverySlot, OrderRecord, StockState
 from app.models import entities as m
 from app.services.common import local_date, new_id, utc_now
+from app.services.data_changes import OPEN_PROPOSAL_STATES
 from app.services.job_versioning import compute_order_input_version
 
 CREATED_BY = "agent-worker"
@@ -57,7 +64,51 @@ def _job(row: m.AgentJob) -> JobRecord:
         created_at=row.created_at,
         proposal_id=row.proposal_id,
         result_code=row.result_code,
+        batch_id=row.batch_id,
     )
+
+
+def _batch(row: m.AgentBatch) -> BatchRecord:
+    return BatchRecord(
+        batch_id=row.id,
+        distributor_id=row.distributor_id,
+        instruction=row.instruction,
+        status=row.status,
+        attempts=row.attempts,
+        lease_until=row.lease_until,
+        trace_id=row.trace_id,
+        created_at=row.created_at,
+        result_code=row.result_code,
+        plan=row.plan,
+        steps=tuple(row.steps),
+    )
+
+
+def _held_orders(db: Session, now_utc: datetime) -> set[str]:
+    """Penahanan yang sudah lewat waktu diabaikan walau API belum menandainya EXPIRED."""
+    return set(
+        db.scalars(
+            select(m.Hold.order_id)
+            .join(m.Proposal, m.Hold.proposal_id == m.Proposal.id)
+            .where(
+                m.Hold.active.is_(True),
+                or_(m.Proposal.expires_at.is_(None), m.Proposal.expires_at > now_utc),
+            )
+        )
+    )
+
+
+def _open_proposal_orders(db: Session, now_utc: datetime) -> set[str]:
+    """Pesanan pada draf atau usulan yang masih terbuka."""
+    pairs = db.scalars(
+        select(m.SimulationRun.pair_ids)
+        .join(m.Proposal, m.Proposal.run_id == m.SimulationRun.id)
+        .where(
+            m.Proposal.state.in_(OPEN_PROPOSAL_STATES),
+            or_(m.Proposal.expires_at.is_(None), m.Proposal.expires_at > now_utc),
+        )
+    )
+    return {order_id for pair in pairs for order_id in pair.get("order_ids", [])}
 
 
 def order_record(row: m.Order) -> OrderRecord:
@@ -145,9 +196,24 @@ class SqlAgentStore:
     def claim_job(
         self, now_utc: datetime, lease_seconds: int, max_recovery_attempts: int
     ) -> JobRecord | None:
-        claimable = or_(
-            m.AgentJob.status == c.JOB_STATUS_QUEUED,
-            and_(m.AgentJob.status == c.JOB_STATUS_RUNNING, m.AgentJob.lease_until <= now_utc),
+        # Tugas dalam satu perintah berurutan: tunggu yang lebih awal selesai (tidak menunggu
+        # yang sedang meminta data toko).
+        earlier = aliased(m.AgentJob)
+        waits_for_sibling = (
+            select(earlier.id)
+            .where(
+                earlier.batch_id == m.AgentJob.batch_id,
+                earlier.batch_seq < m.AgentJob.batch_seq,
+                earlier.status.in_((c.JOB_STATUS_QUEUED, c.JOB_STATUS_RUNNING)),
+            )
+            .exists()
+        )
+        claimable = and_(
+            or_(
+                m.AgentJob.status == c.JOB_STATUS_QUEUED,
+                and_(m.AgentJob.status == c.JOB_STATUS_RUNNING, m.AgentJob.lease_until <= now_utc),
+            ),
+            ~waits_for_sibling,
         )
         with self._session() as db, db.begin():
             while True:
@@ -179,13 +245,17 @@ class SqlAgentStore:
 
     # --- baca -----------------------------------------------------------------
 
-    def load_case(self, order_id: str, now_utc: datetime) -> CaseData | None:
+    def load_case(
+        self, order_id: str, now_utc: datetime, batch_id: str | None = None
+    ) -> CaseData | None:
         with self._session() as db, db.begin():
             # Satu potret konsisten untuk seluruh SELECT.
             db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-            return self._load_case(db, order_id, now_utc)
+            return self._load_case(db, order_id, now_utc, batch_id)
 
-    def _load_case(self, db: Session, order_id: str, now_utc: datetime) -> CaseData | None:
+    def _load_case(
+        self, db: Session, order_id: str, now_utc: datetime, batch_id: str | None = None
+    ) -> CaseData | None:
         found = db.execute(
             select(m.Order, m.Slot)
             .join(m.Slot, m.Order.slot_id == m.Slot.id)
@@ -208,21 +278,12 @@ class SqlAgentStore:
                 .where(m.StockHead.sku == anchor.sku)
             )
         }
-        # Penahanan yang sudah lewat waktu diabaikan walau API belum menandainya EXPIRED.
-        held = set(
-            db.scalars(
-                select(m.Hold.order_id)
-                .join(m.Proposal, m.Hold.proposal_id == m.Proposal.id)
-                .where(
-                    m.Hold.active.is_(True),
-                    or_(m.Proposal.expires_at.is_(None), m.Proposal.expires_at > now_utc),
-                )
-            )
-        )
+        held = _held_orders(db, now_utc)
         bundles = tuple(
             _bundle(order, slot, snapshots.get(order.store_id), held) for order, slot in rows
         )
         return CaseData(
+            **self._batch_limits(db, batch_id, anchor.id, now_utc),
             anchor_order_id=anchor.id,
             anchor_version=compute_order_input_version(
                 db,
@@ -235,6 +296,28 @@ class SqlAgentStore:
             orders=bundles,
             rejected_partner_order_ids=self._rejected_partners(db, anchor.id, bundles),
         )
+
+    @staticmethod
+    def _batch_limits(
+        db: Session, batch_id: str | None, anchor_id: str, now_utc: datetime
+    ) -> dict[str, Any]:
+        """Batasan tugas yang menjadi bagian dari perintah; kosong untuk analisis biasa."""
+        if batch_id is None:
+            return {}
+        batch = db.get(m.AgentBatch, batch_id)
+        plan = (batch.plan if batch else None) or {}
+        siblings = set(
+            db.scalars(select(m.AgentJob.order_id).where(m.AgentJob.batch_id == batch_id))
+        )
+        return {
+            "reserved_order_ids": frozenset(
+                (siblings | _open_proposal_orders(db, now_utc)) - {anchor_id}
+            ),
+            "excluded_store_ids": frozenset(plan.get("excluded_store_ids", [])),
+            "only_store_ids": (
+                frozenset(plan.get("only_store_ids", [])) if plan.get("only_requested") else None
+            ),
+        }
 
     @staticmethod
     def _rejected_partners(
@@ -390,7 +473,7 @@ class SqlAgentStore:
                 raise LeaseLost(lease.job_id)
 
             # Dibaca setelah kunci didapat, jadi melihat perubahan yang baru di-commit.
-            case = self._load_case(db, job.order_id, now_utc)
+            case = self._load_case(db, job.order_id, now_utc, job.batch_id)
             if case is None or not verify(case):
                 raise StaleData(run_id)
 
@@ -444,6 +527,139 @@ class SqlAgentStore:
 
     def close_case(self, lease: JobLease, reason_code: str) -> None:
         self.finish_job(lease, c.JOB_STATUS_CLOSED, reason_code)
+
+    # --- perintah banyak pesanan ----------------------------------------------
+
+    def claim_batch(
+        self, now_utc: datetime, lease_seconds: int, max_recovery_attempts: int
+    ) -> BatchRecord | None:
+        claimable = or_(
+            m.AgentBatch.status == c.JOB_STATUS_QUEUED,
+            and_(m.AgentBatch.status == c.JOB_STATUS_RUNNING, m.AgentBatch.lease_until <= now_utc),
+        )
+        with self._session() as db, db.begin():
+            while True:
+                row = db.scalars(
+                    select(m.AgentBatch)
+                    .where(claimable)
+                    .order_by(m.AgentBatch.created_at, m.AgentBatch.id)
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
+                ).first()
+                if row is None:
+                    return None
+                if row.status == c.JOB_STATUS_RUNNING and row.attempts > max_recovery_attempts:
+                    row.status = c.JOB_STATUS_FAILED
+                    row.result_code = "RECOVERY_EXHAUSTED"
+                    row.lease_until = None
+                    db.flush()
+                    continue
+                row.status = c.JOB_STATUS_RUNNING
+                row.attempts += 1
+                row.lease_until = now_utc + timedelta(seconds=lease_seconds)
+                db.flush()
+                return _batch(row)
+
+    def get_batch(self, batch_id: str) -> BatchRecord | None:
+        with self._session() as db:
+            row = db.get(m.AgentBatch, batch_id)
+            return _batch(row) if row else None
+
+    def load_batch(self, distributor_id: str, now_utc: datetime) -> BatchData:
+        with self._session() as db, db.begin():
+            db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+            rows = db.execute(
+                select(m.Order, m.Slot)
+                .join(m.Slot, m.Order.slot_id == m.Slot.id)
+                .where(m.Slot.distributor_id == distributor_id)
+                .order_by(m.Order.id)
+            ).all()
+            snapshots = {
+                (snapshot.store_id, snapshot.sku): snapshot
+                for snapshot in db.scalars(
+                    select(m.StockSnapshot).join(
+                        m.StockHead, m.StockHead.current_snapshot_id == m.StockSnapshot.id
+                    )
+                )
+            }
+            held = _held_orders(db, now_utc)
+            return BatchData(
+                timezone_name=self.timezone_name,
+                orders=tuple(
+                    _bundle(order, slot, snapshots.get((order.store_id, order.sku)), held)
+                    for order, slot in rows
+                ),
+                open_proposal_order_ids=frozenset(_open_proposal_orders(db, now_utc)),
+            )
+
+    @staticmethod
+    def _lock_batch(db: Session, lease: BatchLease, *, running: bool) -> m.AgentBatch:
+        batch = db.scalars(
+            select(m.AgentBatch).where(m.AgentBatch.id == lease.batch_id).with_for_update()
+        ).first()
+        if batch is None or batch.attempts != lease.attempt:
+            raise LeaseLost(lease.batch_id)
+        if running and batch.status != c.JOB_STATUS_RUNNING:
+            raise LeaseLost(lease.batch_id)
+        return batch
+
+    def record_batch_step(self, lease: BatchLease, step: dict[str, Any]) -> None:
+        with self._session() as db, db.begin():
+            batch = self._lock_batch(db, lease, running=False)
+            batch.steps = [*batch.steps, step]
+
+    def save_batch_plan(self, lease: BatchLease, plan: dict[str, Any]) -> None:
+        with self._session() as db, db.begin():
+            self._lock_batch(db, lease, running=True).plan = plan
+
+    def queue_subtasks(
+        self,
+        lease: BatchLease,
+        order_ids: Sequence[str],
+        plan: dict[str, Any],
+        now_utc: datetime,
+    ) -> None:
+        with self._session() as db, db.begin():
+            batch = self._lock_batch(db, lease, running=True)
+            base_date = local_date(now_utc, self.timezone_name)
+            for seq, order_id in enumerate(order_ids, 1):
+                order, slot = db.execute(
+                    select(m.Order, m.Slot)
+                    .join(m.Slot, m.Order.slot_id == m.Slot.id)
+                    .where(m.Order.id == order_id, m.Slot.distributor_id == batch.distributor_id)
+                ).one()
+                db.execute(
+                    insert(m.AgentJob).values(
+                        id=new_id("job"),
+                        order_id=order_id,
+                        # Unik per perintah, jadi tidak bertabrakan dengan analisis biasa.
+                        goal=batch.id,
+                        input_version=compute_order_input_version(
+                            db, order, slot, base_date, self.policy_version
+                        ),
+                        status=c.JOB_STATUS_QUEUED,
+                        attempts=0,
+                        trace_id=batch.trace_id,
+                        created_at=now_utc + timedelta(microseconds=seq),
+                        batch_id=batch.id,
+                        batch_seq=seq,
+                    )
+                )
+            batch.plan = plan
+            batch.status = c.JOB_STATUS_COMPLETED
+            batch.result_code = "SUBTASKS_QUEUED"
+            batch.lease_until = None
+
+    def finish_batch(
+        self, lease: BatchLease, status: str, result_code: str, plan: dict[str, Any] | None = None
+    ) -> None:
+        with self._session() as db, db.begin():
+            batch = self._lock_batch(db, lease, running=True)
+            batch.status = status
+            batch.result_code = result_code
+            batch.lease_until = None
+            if plan is not None:
+                batch.plan = plan
 
     def finish_job(self, lease: JobLease, status: str, result_code: str) -> None:
         with self._session() as db, db.begin():

@@ -26,9 +26,12 @@ pytestmark = pytest.mark.integration
 ALL = set(Base.metadata.tables)
 INSERTABLE = {
     "sessions", "stock_heads", "stock_snapshots", "slots", "orders", "agent_jobs", "holds",
-    "decisions", "audit_events", "requests",
+    "decisions", "audit_events", "requests", "agent_batches",
 }
-UPDATABLE = {"stock_heads", "slots", "orders", "agent_jobs", "proposals", "holds", "input_requests", "requests"}
+UPDATABLE = {
+    "stock_heads", "slots", "orders", "agent_jobs", "proposals", "holds", "input_requests", "requests",
+    "agent_batches",
+}
 DELETABLE = {"sessions", "requests"}
 
 

@@ -148,7 +148,8 @@ class ToolExecutor:
         self.outcome: JobOutcome | None = None
         self._aliases: dict[str, str] = {job.order_id: "A"}
         # Rencana tidak dipulihkan dari peristiwa: percobaan ulang menyusunnya lagi.
-        self.has_instruction = job.goal not in c.DEFAULT_GOALS
+        # Tugas bagian dari perintah memakai batasan koordinator (lewat `CaseData`).
+        self.has_instruction = job.batch_id is None and job.goal not in c.DEFAULT_GOALS
         self._plan: _Plan | None = None
         self._event_extra: dict[str, Any] = {}
         self._case_read = False
@@ -271,7 +272,7 @@ class ToolExecutor:
             return False
         if not self._owns_job():
             raise LeaseLost(self.job.job_id)
-        case = self.store.load_case(self.job.order_id, self._now())
+        case = self._load_case()
         if case is None or case.anchor_order_id != self.job.order_id:
             self.finalize(c.JOB_STATUS_CANCELLED, "ORDER_NOT_FOUND")
         elif case.anchor_version != self.job.input_version:
@@ -321,12 +322,18 @@ class ToolExecutor:
             return self._error("INVALID_ARGUMENTS")
         if name not in self.allowed_tools():
             return self._error("TOOL_NOT_ALLOWED_IN_STAGE")
-        case = self.store.load_case(self.job.order_id, self._now())
+        case = self._load_case()
         assert case is not None  # sudah diperiksa preflight
         return getattr(self, f"_tool_{name}")(args, case)
 
     def _error(self, code: str, **extra: Any) -> dict[str, Any]:
         return {"error": code, "allowed_tools": list(self.allowed_tools()), **extra}
+
+    def _load_case(self) -> CaseData | None:
+        return self.store.load_case(self.job.order_id, self._now(), self.job.batch_id)
+
+    def conversation_options(self) -> dict[str, Any]:
+        return {}
 
     # --- evaluasi data --------------------------------------------------------
 
@@ -361,8 +368,13 @@ class ToolExecutor:
                 continue  # di luar lingkup tugas
             self._alias(order.order_id)
             reasons: list[str] = []
-            if self._plan and not self._plan.allows(order.store_id):
+            if (self._plan and not self._plan.allows(order.store_id)) or (
+                order.store_id in case.excluded_store_ids
+                or (case.only_store_ids is not None and order.store_id not in case.only_store_ids)
+            ):
                 reasons.append("EXCLUDED_BY_INSTRUCTION")
+            if order.order_id in case.reserved_order_ids:
+                reasons.append("RESERVED_BY_OTHER_TASK")
             if anchor.on_hold or bundle.on_hold:
                 reasons.append("ORDER_ON_HOLD")
             if order.order_id in case.rejected_partner_order_ids:
@@ -484,7 +496,7 @@ class ToolExecutor:
         base = f"Cari jadwal aman untuk {ANCHOR_REF}. "
         case = None
         if self.has_instruction:
-            case = self.store.load_case(self.job.order_id, self._now())
+            case = self._load_case()
         if case is None:
             return base + "Mulai dengan read_case."
         refs = self._ref_stores(case)
@@ -712,7 +724,7 @@ class ToolExecutor:
             )
         except StaleData:
             # Data berubah di antara pemeriksaan di atas dan transaksi penulisan.
-            fresh = self.store.load_case(self.job.order_id, self._now())
+            fresh = self._load_case()
             stale = self._refresh_if_stale(fresh) if fresh else None
             return stale or self._error("STALE_VERSION")
         self._drafted_ref = ref

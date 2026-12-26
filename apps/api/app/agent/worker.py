@@ -15,14 +15,80 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from app.agent import constants as c
+from app.agent.coordinator import BatchExecutor
 from app.agent.executor import JobOutcome, ToolExecutor
-from app.agent.ports import AgentStore, JobRecord, LeaseLost, ModelClient
+from app.agent.ports import AgentStore, BatchRecord, JobRecord, LeaseLost, ModelClient
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _converse(executor: ToolExecutor | BatchExecutor, model: ModelClient, work_id: str) -> None:
+    """Percakapan model dengan eksekusi alat manual sampai pekerjaan berakhir."""
+    try:
+        conversation = None
+        while executor.preflight():
+            if conversation is None:
+                opening = executor.user_text()  # galat database bukan galat model
+            try:
+                if conversation is None:
+                    conversation = model.new_conversation(opening, **executor.conversation_options())
+                calls = conversation.next_calls(
+                    executor.allowed_tools(), executor.remaining_seconds()
+                )
+            except Exception as exc:  # layanan model gagal
+                # Hanya jenis galat dan kode HTTP; pesan mentah tidak disimpan.
+                code = getattr(exc, "code", None)
+                logger.warning("Panggilan model gagal: %s %s", type(exc).__name__, code)
+                # 504 = Google memutus karena sisa waktu yang dikirim SDK sudah habis.
+                timed_out = code == 504 or executor.remaining_seconds() <= 0
+                executor.finalize(
+                    c.JOB_STATUS_INCOMPLETE if timed_out else c.JOB_STATUS_FAILED,
+                    "TIME_LIMIT" if timed_out else "MODEL_UNAVAILABLE",
+                    tool="model_call",
+                    payload={
+                        "error_type": type(exc).__name__,
+                        "http_code": code if isinstance(code, int) else None,
+                    },
+                )
+                break
+            if not calls:
+                executor.finalize(c.JOB_STATUS_INCOMPLETE, "MODEL_NO_TOOL_CALL")
+                break
+            results = []
+            for call in calls:
+                results.append((call, executor.execute(call.name, call.args)))
+                if executor.outcome:
+                    break
+            if not executor.outcome:
+                conversation.add_results(results)
+    except LeaseLost:
+        raise
+    except Exception:
+        logger.exception("Galat internal pada pekerjaan %s", work_id)
+        executor.finalize(c.JOB_STATUS_FAILED, "INTERNAL_ERROR")
+
+
+def run_batch(
+    store: AgentStore,
+    model: ModelClient,
+    batch: BatchRecord,
+    *,
+    now: Callable[[], datetime] = _utcnow,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> JobOutcome:
+    """Pecah satu perintah yang sudah diklaim menjadi tugas per pesanan."""
+    try:
+        executor = BatchExecutor(store, batch, model_mode=model.mode, now=now, monotonic=monotonic)
+        _converse(executor, model, batch.batch_id)
+    except LeaseLost:
+        current = store.get_batch(batch.batch_id)
+        return JobOutcome(current.status if current else c.JOB_STATUS_CANCELLED, "LEASE_LOST")
+    assert executor.outcome is not None
+    return executor.outcome
 
 
 def run_job(
@@ -44,48 +110,7 @@ def run_job(
             now=now,
             monotonic=monotonic,
         )
-        try:
-            conversation = None
-            while executor.preflight():
-                if conversation is None:
-                    opening = executor.user_text()  # galat database bukan galat model
-                try:
-                    if conversation is None:
-                        conversation = model.new_conversation(opening)
-                    calls = conversation.next_calls(
-                        executor.allowed_tools(), executor.remaining_seconds()
-                    )
-                except Exception as exc:  # layanan model gagal
-                    # Hanya jenis galat dan kode HTTP; pesan mentah tidak disimpan.
-                    code = getattr(exc, "code", None)
-                    logger.warning("Panggilan model gagal: %s %s", type(exc).__name__, code)
-                    # 504 = Google memutus karena sisa waktu yang dikirim SDK sudah habis.
-                    timed_out = code == 504 or executor.remaining_seconds() <= 0
-                    executor.finalize(
-                        c.JOB_STATUS_INCOMPLETE if timed_out else c.JOB_STATUS_FAILED,
-                        "TIME_LIMIT" if timed_out else "MODEL_UNAVAILABLE",
-                        tool="model_call",
-                        payload={
-                            "error_type": type(exc).__name__,
-                            "http_code": code if isinstance(code, int) else None,
-                        },
-                    )
-                    break
-                if not calls:
-                    executor.finalize(c.JOB_STATUS_INCOMPLETE, "MODEL_NO_TOOL_CALL")
-                    break
-                results = []
-                for call in calls:
-                    results.append((call, executor.execute(call.name, call.args)))
-                    if executor.outcome:
-                        break
-                if not executor.outcome:
-                    conversation.add_results(results)
-        except LeaseLost:
-            raise
-        except Exception:
-            logger.exception("Galat internal pada tugas %s", job.job_id)
-            executor.finalize(c.JOB_STATUS_FAILED, "INTERNAL_ERROR")
+        _converse(executor, model, job.job_id)
     except LeaseLost:
         # Dibatalkan atau diambil alih: hasil percobaan ini diabaikan.
         current = store.get_job(job.job_id)
@@ -102,7 +127,10 @@ def run_worker_once(
     now: Callable[[], datetime] = _utcnow,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> JobOutcome | None:
-    """Klaim dan proses maksimal satu tugas. `None` bila antrean kosong."""
+    """Klaim dan proses maksimal satu pekerjaan: perintah dulu, lalu tugas. `None` bila kosong."""
+    batch = store.claim_batch(now(), c.WORKER_LEASE_SECONDS, c.MAX_RECOVERY_ATTEMPTS)
+    if batch is not None:
+        return run_batch(store, model, batch, now=now, monotonic=monotonic)
     job = store.claim_job(now(), c.WORKER_LEASE_SECONDS, c.MAX_RECOVERY_ATTEMPTS)
     if job is None:
         return None
