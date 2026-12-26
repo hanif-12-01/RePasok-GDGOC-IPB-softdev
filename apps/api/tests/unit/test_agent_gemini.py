@@ -23,7 +23,7 @@ try:
 except ImportError:  # pragma: no cover - lingkungan tanpa google-genai
     types = None
 
-from app.agent.tools import ALLOWED_TOOL_NAMES
+from app.agent.tools import ALLOWED_TOOL_NAMES, BATCH_TOOL_NAMES, BATCH_TOOLS
 from app.config import get_settings
 
 
@@ -86,6 +86,21 @@ class GeminiAdapterMockTest(unittest.TestCase):
         self.assertEqual([c.role for c in sent], ["user", "model", "user"])
         self.assertEqual(sent[1].parts[0].thought_signature, b"mock-signature")
         self.assertEqual(sent[2].parts[0].function_response.id, "call-1")
+
+    def test_tool_without_arguments_is_declared_without_a_schema(self) -> None:
+        client = FakeGenaiClient(_response(("call-1", "scan_orders", None)))
+        adapter = GeminiManualAdapter(client=client, model_name="mock-model")
+
+        conversation = adapter.new_conversation("x", system_instruction="koordinator", tools=BATCH_TOOLS)
+        (call,) = conversation.next_calls(("scan_orders",), 30.0)
+        self.assertEqual((call.name, call.args), ("scan_orders", {}))
+
+        config = client.requests[0]["config"]
+        self.assertEqual(config.system_instruction, "koordinator")
+        declared = {d.name: d.parameters_json_schema for d in config.tools[0].function_declarations}
+        self.assertEqual(set(declared), set(BATCH_TOOL_NAMES))
+        self.assertIsNone(declared["scan_orders"])
+        self.assertEqual(declared["queue_subtasks"]["required"], ["order_refs"])
 
     def test_without_api_key_no_live_client_is_built(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=False):

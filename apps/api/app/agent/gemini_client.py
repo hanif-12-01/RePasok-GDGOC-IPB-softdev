@@ -54,7 +54,8 @@ class GeminiConversation:
             types.FunctionDeclaration(
                 name=d["name"],
                 description=d["description"],
-                parameters_json_schema=d["parameters"],
+                # Alat tanpa argumen dikirim tanpa skema parameter, bukan objek kosong.
+                parameters_json_schema=d["parameters"] if d["parameters"]["properties"] else None,
             )
             for d in tool_declarations(self._tools)
         ]
