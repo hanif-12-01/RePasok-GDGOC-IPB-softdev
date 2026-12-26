@@ -57,6 +57,7 @@ SDK `google-genai` dengan **eksekusi fungsi manual** (automatic function calling
 | `worker.py` | `python -m app.agent.worker`: klaim satu tugas, jalankan percakapan, ulangi |
 | `executor.py` | Menjalankan dan memagari 8 alat di server |
 | `instruction.py` | Mengganti nama toko dalam instruksi distributor dengan kode samaran |
+| `coordinator.py` | Memecah satu perintah menjadi satu tugas per pesanan |
 | `gemini_client.py` | Adaptor SDK; riwayat percakapan hanya di memori |
 | `sql_store.py` | Penyimpanan PostgreSQL dengan role `repasok_worker` |
 | `memory_store.py` | Penyimpanan di memori untuk tes |
@@ -98,6 +99,26 @@ Apakah model memahami kalimat dengan benar bergantung pada model itu sendiri. Uj
 | "Hanya Toko E atau Toko F yang boleh ditukar" | hanya E dan F | ditutup, tidak ada calon aman | 20,1 detik |
 
 Kelimanya sesuai dengan harapan yang diturunkan dari data demo. Tiap kalimat baru diuji **satu kali**, jadi ini belum membuktikan hasilnya selalu sama.
+
+### Satu perintah untuk banyak pesanan
+
+Kolom "Perintah untuk semua pesanan" di Antrean (`POST /batches`, maksimal 128 karakter) membuat satu baris `agent_batches`. Koordinator memakai percakapan terpisah dengan tiga alat, selalu dalam urutan ini:
+
+| Alat | Argumen | Efek di server |
+| --- | --- | --- |
+| `plan_task` | `excluded_refs`, `only_refs`, `not_allowed` | Menyimpan batasan toko dari perintah |
+| `scan_orders` | tidak ada | Menandai tiap pesanan: terancam, terancam bila telat, aman, atau data belum bisa dipakai; beserta penghalangnya. Tanpa angka stok |
+| `queue_subtasks` | `order_refs` (urut) | Mengantrekan satu tugas per pesanan |
+
+| Ditentukan model | Ditentukan server |
+| --- | --- |
+| Arti perintah: toko yang tidak boleh dilibatkan, pembatasan pasangan, permintaan yang tidak bisa dilakukan | Siapa yang terancam (simulasi tujuh hari yang sama dengan analisis) |
+| Pesanan mana yang dijadikan tugas dan urutannya | Menolak pesanan yang aman, terkunci, dikecualikan, atau sudah punya usulan (`NOT_QUEUEABLE`); paling banyak 3 tugas (`TOO_MANY_SUBTASKS`) |
+| | Tugas dikerjakan satu per satu; pesanan milik tugas atau usulan lain tidak dipakai lagi (`RESERVED_BY_OTHER_TASK`) |
+
+Tiap tugas adalah analisis biasa (delapan alat, batas 5 kandidat, 14 panggilan, 60 detik) dengan batasan perintah diterapkan server, dan berhenti di draf. Bila stok berubah, tugas pengganti tetap berada dalam perintah yang sama. Koordinator dibatasi 6 panggilan dan 60 detik. Satu distributor hanya bisa menjalankan satu perintah pada satu waktu, dan perintah ikut dihitung dalam batas 30 analisis per jam. Satu perintah dengan tiga tugas memanggil model kira-kira tiga kali lipat satu analisis atau lebih.
+
+Yang belum: **belum pernah diuji dengan Gemini**. Tes memakai model tiruan, jadi yang terbukti adalah aturan server, bukan pemahaman model terhadap perintah.
 
 ### Siapa yang menentukan jawaban
 

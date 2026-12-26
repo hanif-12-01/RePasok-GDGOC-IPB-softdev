@@ -22,7 +22,8 @@ Keduanya sudah dijalankan pada PostgreSQL 17 (tes integrasi dan Docker Compose).
 | `stock_snapshots` | `store_id`, `sku`, `available`, `capacity`, `daily_demand`, `unit`, `measured_at`, `revision`, `created_at` | Append-only. `available ≥ 0`, `daily_demand ≥ 0`, `capacity > 0`; unik per `(store_id, sku, revision)`. |
 | `slots` | `distributor_id`, `route_id`, `service`, `eta_date`, `cutoff_at`, `cost_idr`, `revision` | `cost_idr` rupiah bulat ≥ 0. |
 | `orders` | `store_id`, `sku`, `qty`, `unit`, `slot_id`, `status`, `revision`, `opt_in`, `earliest`, `latest` | `qty > 0`, `earliest ≤ latest`. `slot_id` unik dengan constraint `DEFERRABLE` agar dua slot bisa ditukar atomik. |
-| `agent_jobs` | `order_id`, `goal`, `input_version`, `status`, `lease_until`, `attempts`, `trace_id`, `proposal_id`, `result_code`, `created_at` | Indeks unik parsial: maks. satu tugas aktif (`QUEUED`/`RUNNING`/`WAITING_INPUT`) per `(order_id, goal, input_version)`. |
+| `agent_jobs` | `order_id`, `goal`, `input_version`, `status`, `lease_until`, `attempts`, `trace_id`, `proposal_id`, `result_code`, `created_at`, `batch_id`, `batch_seq` | Indeks unik parsial: maks. satu tugas aktif (`QUEUED`/`RUNNING`/`WAITING_INPUT`) per `(order_id, goal, input_version)`. |
+| `agent_batches` | `distributor_id`, `instruction`, `status`, `result_code`, `attempts`, `lease_until`, `trace_id`, `plan`, `steps`, `created_at` | Satu perintah untuk banyak pesanan. `plan` memuat batasan dan tanda risiko tanpa angka stok; `steps` = jejak alat koordinator. Tugasnya ada di `agent_jobs` (`batch_id`, urutan `batch_seq`). |
 | `agent_events` | `job_id`, `seq`, `stage`, `input_version`, `tool`, `result_code`, `payload_redacted`, `occurred_at` | Unik per `(job_id, seq)`. Tanpa pesan mentah atau penalaran model. (Draf menyebut `step`; kode memakai `stage`.) |
 | `input_requests` | `job_id`, `store_id`, `field`, `reason_code`, `created_at`, `answered_at` | Pertanyaan data untuk tugas `WAITING_INPUT`. |
 | `simulation_runs` | `job_id`, `pair_ids`, `snapshot_ids`, `slot_versions`, `policy_version`, `input_version`, `metrics`, `swap_class`, `created_at` | Append-only. `swap_class` `PASS`/`FRAGILE`/`FAIL`. |
@@ -62,8 +63,9 @@ Ada **dua** versi data yang berbeda:
 
 Hak `repasok_worker` (migrasi `0002`):
 
-- `SELECT`: `orders`, `slots`, `stock_heads`, `stock_snapshots`, `holds`, `proposals`, `simulation_runs`, `agent_jobs`, `agent_events`.
-- `INSERT`: `agent_events`, `simulation_runs`, `proposals`, `input_requests`.
+- `SELECT`: `orders`, `slots`, `stock_heads`, `stock_snapshots`, `holds`, `proposals`, `simulation_runs`, `agent_jobs`, `agent_events`, `agent_batches`.
+- `INSERT`: `agent_events`, `simulation_runs`, `proposals`, `input_requests`, `agent_jobs` (tugas dari satu perintah).
+- `UPDATE` kolom `status`, `result_code`, `attempts`, `lease_until`, `plan`, `steps` pada `agent_batches`.
 - `UPDATE` kolom `status`, `attempts`, `lease_until`, `proposal_id`, `result_code` pada `agent_jobs`.
 - `UPDATE (updated_at)` pada `stock_heads` — tidak pernah ditulis; diperlukan PostgreSQL untuk `SELECT ... FOR SHARE`.
 - Tidak ada akses ke `users`/`sessions`, dan tidak ada hak tulis pada `orders`/`slots`.

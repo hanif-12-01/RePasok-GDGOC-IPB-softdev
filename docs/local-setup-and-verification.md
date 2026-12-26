@@ -85,7 +85,7 @@ docker compose up -d api worker web
 
 ### 3. Data demo
 
-Seed membuat akun `distributor` dan `toko_a` sampai `toko_f` (sandi dari `DEMO_PASSWORD`), enam toko, enam slot, enam pesanan `ALLOCATED` yang sudah `opt_in`, dan stok sintetis. Seed ditolak bila `ALLOW_DEMO_SEED` bukan `true` atau `APP_ENV` bukan `local`/`demo`.
+Seed membuat akun `distributor` dan `toko_a` sampai `toko_g` (sandi dari `DEMO_PASSWORD`), tujuh toko, tujuh slot, tujuh pesanan `ALLOCATED` yang sudah `opt_in`, dan stok sintetis. Seed ditolak bila `ALLOW_DEMO_SEED` bukan `true` atau `APP_ENV` bukan `local`/`demo`.
 
 **Data demo cepat kedaluwarsa dan seed ulang tidak menggesernya:**
 

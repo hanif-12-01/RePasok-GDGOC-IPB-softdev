@@ -44,7 +44,7 @@ Dua toko masing-masing memesan 20 unit barang yang sama. Toko A perlu barang leb
 
 **Saat data berubah.** Pasangan A–B dipilih lebih dulu karena mencegah kelebihan stok lebih banyak (6 unit, C hanya 4). Setelah Toko A setuju, Toko B memperbarui kebutuhan menjadi 5 unit/hari. Usulan A–B langsung gugur; saat dihitung ulang, B akan kekurangan 5 unit bila kirimannya terlambat sehari. Analisis ulang mengusulkan A–C, Toko A dan C menyetujui dari awal, dan Toko B tetap pada jadwalnya.
 
-Data demo memuat enam toko. Selain B dan C, Toko D juga aman tetapi manfaatnya paling kecil, Toko E berisiko kurang bila kiriman terlambat, dan Toko F kehabisan stok bila kirimannya diundur.
+Data demo memuat tujuh toko. Selain B dan C, Toko D juga aman tetapi manfaatnya paling kecil, Toko E berisiko kurang bila kiriman terlambat, dan Toko F kehabisan stok bila kirimannya diundur. Toko G juga terancam kehabisan, sehingga satu perintah bisa menghasilkan lebih dari satu tugas.
 
 ## Fitur Utama
 
@@ -53,6 +53,7 @@ Data demo memuat enam toko. Selain B dan C, Toko D juga aman tetapi manfaatnya p
 | Data toko | Toko memasukkan stok, kapasitas, permintaan, dan waktu pembaruan. Distributor mencatat pesanan dan kesempatan kirim. |
 | Pemantauan perubahan | Saat stok atau pesanan berubah, usulan terkait ditandai tidak berlaku dan analisisnya diulang. Belum ada pemindaian risiko berkala. |
 | Pencarian pasangan | Pesanan setara disaring, dua jadwal dibandingkan, dan empat kemungkinan keterlambatan diuji. |
+| Satu perintah, banyak pesanan | Distributor menulis satu perintah; agen memilih pesanan yang terancam, mengerjakannya satu per satu, dan tidak memakai toko pasangan yang sama dua kali. |
 | Persetujuan | Kedua toko memberi keputusan sendiri; distributor mengesahkan pertukaran. |
 | Riwayat | Data yang dipakai, alat yang dipanggil, alasan berhenti, serta jadwal sebelum dan sesudah perubahan dapat diperiksa. |
 
@@ -72,13 +73,15 @@ Bila lebih dari satu pasangan lolos, urutannya ditentukan kode, bukan model: pen
 
 ## Batas Versi Pertama
 
-Satu distributor, enam toko pada koridor yang sama, pertukaran dua toko, satu kiriman aktif per SKU per toko, horizon tujuh hari, dan data stok berumur paling lama 24 jam.
+Satu distributor, tujuh toko demo pada koridor yang sama, paling banyak tiga tugas per perintah, pertukaran dua toko, satu kiriman aktif per SKU per toko, horizon tujuh hari, dan data stok berumur paling lama 24 jam.
 
 Tidak termasuk: pembayaran, ERP, marketplace, optimasi rute, prediksi permintaan, banyak distributor, pertukaran berantai, dan notifikasi eksternal.
 
 ## Peran Agen dan Manusia
 
 Distributor bisa menulis instruksi (mis. "jangan libatkan Toko B"). Agen (Gemini) menyusun rencana dari instruksi itu, lalu memilih langkah penyelidikan dari delapan alat yang diizinkan, dengan batas lima kandidat, empat belas panggilan alat, dan 60 detik kerja aktif. Instruksi hanya bisa mempersempit pilihan; pemahaman instruksi baru diuji dengan Gemini pada lima kalimat, masing-masing sekali. Perhitungan stok dan kelayakan dilakukan kode biasa, bukan model. Model tidak bisa menyetujui, menukar jadwal, membayar, atau mengirim pesan.
+
+Distributor juga bisa memberi **satu perintah untuk semua pesanan** di layar Antrean, mis. "Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D". Agen koordinator memahami batasannya, memeriksa semua pesanan, lalu menyusun paling banyak tiga tugas. Tiap tugas dikerjakan seperti analisis biasa dan berhenti di draf; tidak ada "setujui semua". Siapa yang terancam dihitung server dari simulasi, bukan ditebak model, dan distributor hanya melihat tandanya, bukan angka stok ([rincian](docs/agent-and-simulation.md#satu-perintah-untuk-banyak-pesanan)). Fitur ini baru diuji dengan model tiruan, belum dengan Gemini.
 
 ```text
 DRAFT  ->  PENDING  ->  READY  ->  COMMITTED
@@ -187,9 +190,9 @@ Semua contoh ada di [.env.example](.env.example).
 | Akun | Peran |
 | --- | --- |
 | `distributor` | Menjalankan analisis, menerbitkan, dan mengesahkan |
-| `toko_a` sampai `toko_f` | Menyetujui atau menolak untuk tokonya |
+| `toko_a` sampai `toko_g` | Menyetujui atau menolak untuk tokonya |
 
-Sandinya adalah nilai `DEMO_PASSWORD` yang Anda isi sendiri. Akun untuk juri belum tersedia karena belum ada *deployment*.
+Sandinya adalah nilai `DEMO_PASSWORD` yang Anda isi sendiri. Cara memberi akses akun demo kepada juri belum diputuskan.
 
 ## Contoh Penggunaan
 

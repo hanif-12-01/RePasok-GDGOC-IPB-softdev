@@ -83,6 +83,8 @@ Impor repo yang sama sekali lagi, atur **Root Directory** ke `apps/web`, dan isi
 
 Lalu jalankan satu analisis dengan akun demo. Akun: `distributor`, `toko_a`, `toko_b`, `toko_c`.
 
+**Memperbarui situs yang sudah terpasang ke versi dengan perintah banyak pesanan (migrasi `0005`):** jalankan tugas **siapkan** dengan kode versi baru *sebelum* atau tepat saat kode itu dipasang, karena API baru membaca kolom yang belum ada di database lama. Setelah itu jalankan **reset** agar Toko G dan akunnya ada.
+
 ## Reset data demo
 
 Alur **Database demo** memeriksa data tiap jam dan menggantinya hanya bila batas perubahannya (23.59 WITA) sudah lewat. Jadwal GitHub bisa terlambat, jadi sebelum penilaian jalankan manual (**Run workflow**, tugas **reset**). Reset menghapus pesanan, stok, analisis, usulan, dan riwayat.
