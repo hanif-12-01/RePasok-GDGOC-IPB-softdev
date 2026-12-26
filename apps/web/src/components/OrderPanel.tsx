@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type KeyboardEvent, type RefObject } from "react";
+import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ErrorNotice, SuccessNotice, Warning } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, formatDateTime, formatRupiah, formatStore } from "@/lib/format";
@@ -57,11 +57,24 @@ export function OrderPanel({
   const [draft, setDraft] = useState<OrderStatus>(order.status);
   const locked = lockReason(order.status);
   const state = orderState(order, proposal);
+  // Tombol dan kolom instruksi saling menggantikan; tanpa ini fokus papan ketik hilang.
+  const moveFocus = useRef(false);
   const cutoffPassed = new Date(order.slot.cutoff_at).getTime() <= Date.now();
   const example = otherStoreId ? `Jangan libatkan ${formatStore(otherStoreId)}` : null;
   const proposalHref = proposal
     ? `/${proposal.state === "READY" ? "pengesahan" : "usulan"}/${encodeURIComponent(proposal.proposal_id)}`
     : "";
+
+  function toggleInstruction(value: string | undefined) {
+    moveFocus.current = true;
+    onInstruction(value);
+  }
+
+  function takeFocus(element: HTMLElement | null) {
+    if (!element || !moveFocus.current) return;
+    moveFocus.current = false;
+    element.focus();
+  }
 
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") onClose();
@@ -144,7 +157,7 @@ export function OrderPanel({
       {!locked &&
         (instruction === undefined ? (
           <p>
-            <button type="button" className="link-button" onClick={() => onInstruction("")}>
+            <button ref={takeFocus} type="button" className="link-button" onClick={() => toggleInstruction("")}>
               Tambahkan instruksi
               <span className="sr-only"> pesanan {order.id}</span>
             </button>
@@ -157,6 +170,7 @@ export function OrderPanel({
                 <span className="sr-only"> pesanan {order.id}</span>
               </span>
               <input
+                ref={takeFocus}
                 maxLength={128}
                 value={instruction}
                 onChange={(e) => onInstruction(e.target.value)}
@@ -168,7 +182,7 @@ export function OrderPanel({
                   Contoh: {example}
                 </button>
               )}
-              <button type="button" className="link-button" onClick={() => onInstruction(undefined)}>
+              <button type="button" className="link-button" onClick={() => toggleInstruction(undefined)}>
                 Hapus instruksi
               </button>
             </div>

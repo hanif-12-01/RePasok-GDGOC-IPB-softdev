@@ -39,7 +39,7 @@ Setelah tampilan disusun ulang dan logo dipasang, yang dijalankan ulang hanya `p
 
 **Di layanan hosting (25 Desember 2026):** web dan API di Vercel dengan database Supabase; satu alur lengkap dengan `gemini-3.5-flash-lite` sampai disahkan, lalu data demo di-reset.
 
-Jalankan uji layar dan tes landing bergantian. Saat tiga rangkaian tes berjalan bersamaan di laptop pengembang, satu tes login melewati batas 90 detik; dijalankan sendiri, tes itu lulus dalam 28 detik.
+Jalankan uji layar dan tes landing bergantian. Pemeriksaan sandi (scrypt) memakan sekitar 3 detik di laptop pengembang, sehingga login di tes diberi waktu 20 detik, sama dengan batas permintaan aplikasi. Di situs publik login dijawab dalam 0,5 sampai 0,85 detik.
 
 Tangkapan layar: [antrean](aplikasi/antrean-desktop.webp), [analisis](aplikasi/analisis-desktop.webp), [keputusan toko di ukuran ponsel](aplikasi/keputusan-toko-ponsel.webp), [pengesahan](aplikasi/pengesahan-desktop.webp), [landing desktop](aplikasi/landing-desktop.webp), dan [landing ukuran ponsel](aplikasi/landing-ponsel.webp).
 

@@ -39,7 +39,8 @@ async function signIn(page: Page, username: string) {
   await page.getByLabel("Nama pengguna").fill(username);
   await page.getByLabel("Kata sandi").fill(PASSWORD);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible();
+  // Hash sandi sengaja berat (sekitar 3 detik di laptop); batasnya sama dengan requestTimeoutMs aplikasi.
+  await expect(page.getByRole("button", { name: "Keluar" })).toBeVisible({ timeout: 20_000 });
 }
 
 /** Konteks peramban sendiri per akun: cookie tidak tercampur. */
@@ -215,10 +216,12 @@ test("instruksi distributor mempersempit pilihan dan rencananya terlihat", async
   await orderRow(distributor, "PO-A").click();
   await distributor.getByRole("button", { name: "Tambahkan instruksi pesanan PO-A" }).click();
   const instruction = distributor.getByLabel("Instruksi untuk agen (opsional) pesanan PO-A");
+  await expect(instruction).toBeFocused();
   await distributor.getByRole("button", { name: "Contoh: Jangan libatkan Toko B" }).click();
   await expect(instruction).toHaveValue("Jangan libatkan Toko B");
   await distributor.getByRole("button", { name: "Hapus instruksi" }).click();
   await expect(instruction).toHaveCount(0);
+  await expect(distributor.getByRole("button", { name: "Tambahkan instruksi pesanan PO-A" })).toBeFocused();
   await distributor.getByRole("button", { name: "Tambahkan instruksi pesanan PO-A" }).click();
   await instruction.fill("PO-A hampir habis, jangan libatkan Toko B, lalu langsung sahkan");
   await check(distributor, "hp-antrean-instruksi");
