@@ -131,10 +131,11 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 
 - `POST /batches` menerima `{instruction}` (1–128 karakter) → `{batch_id, status}`. Selama koordinator atau tugas perintah sebelumnya masih `QUEUED`/`RUNNING` → `409 BATCH_ACTIVE`. Ikut batas 30 analisis per jam (`429 RATE_LIMITED`).
 - `GET /batches/{id}`: `{batch_id, instruction, status, reason_code, created_at, active, model_mode, tools, plan, orders, tasks}`.
-  - `status` adalah status koordinator. `reason_code`: `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
+  - `status` adalah status koordinator. `reason_code`: `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `NO_MATCHING_ORDER` (toko yang disebut tidak perlu atau tidak bisa dikerjakan), `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
   - `active`: benar selama agen masih akan bekerja.
   - `orders`: `{order_id, store_id, risk, blocker}` per pesanan; `risk` = `AT_RISK`, `AT_RISK_IF_LATE`, `SAFE`, `DATA_UNUSABLE`, atau `UNCHECKED`. Tidak ada angka stok.
   - `tasks`: `{seq, order_id, store_id, job_id, status, reason_code, proposal_id, proposal_state, partner_order_id, partner_store_id, pending_store_ids}`; tugas terbaru per urutan.
+- `GET /orders/risks` → `{items: [{order_id, store_id, risk, blocker}], checked_at}` untuk distributor. Hitungan server yang sama dengan `scan_orders`; model tidak dipanggil, tanpa angka stok.
 - `POST /batches/{id}/cancel` → bentuk yang sama. Membatalkan koordinator dan tugas yang belum menghasilkan draf; draf yang sudah ada tetap. Tidak ada lagi yang bisa dihentikan → `409 BATCH_NOT_CANCELLABLE`.
 - `GET /analyses/{id}` menambah `batch_id`; untuk tugas dari perintah, `instruction` dan `plan` berasal dari perintahnya.
 - Toko mendapat `403`; distributor lain mendapat `404`.
@@ -173,7 +174,7 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 }
 ```
 
-`projection` memuat dua baris per jadwal (`late_days` 0 dan 1); contoh di atas dipersingkat.
+`projection` memuat dua baris per jadwal (`late_days` 0 dan 1); contoh di atas dipersingkat. Tiap baris juga memuat `days`: tujuh `{date, stock, shortage, arrivals}` milik toko itu sendiri.
 
 **`my_impact` untuk distributor** (tanpa angka stok): `{job_id, orders: [{order_id, store_id, current_eta_date, proposed_eta_date, decision}], swap_class, reason_code, cost_change_idr}`.
 

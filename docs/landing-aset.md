@@ -6,7 +6,8 @@ jalan, dan tata letak dibuat oleh skrip; benda pada tabel di bawah bukan karya k
 
 ## Model berlisensi CC BY 4.0 (nama pembuat wajib tampil)
 
-Lisensi: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Namanya tampil di kaki halaman. Yang diubah pada
+Lisensi: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sejak 28 Desember 2026 namanya tidak lagi di kaki halaman (permintaan pemilik repo), tetapi di
+bagian "Kredit aset" [README](../README.md), yang ditautkan dari halaman lewat "Lihat repositori". Yang diubah pada
 semua model: ukuran, jumlah segitiga, dan tekstur (dikecilkan, sebagian diwarnai ulang atau dihapus mereknya).
 Berkasnya diambil dari kumpulan Objaverse di Hugging Face, yang memuat ulang model Sketchfab.
 
@@ -36,7 +37,8 @@ Berkasnya diambil dari kumpulan Objaverse di Hugging Face, yang memuat ulang mod
 | `ao.webp` | Bayangan sudut yang dihitung di Blender | 0,2 MB |
 | `langit.hdr` | Pencahayaan dan pantulan | 0,1 MB |
 | `poster-desktop.webp`, `poster-mobile.webp`, `posters.json` | Gambar diam sebelum 3D siap, beserta titik label | 0,3 MB |
-| `closing.webp` | Gambar penutup, dirender di Blender | 0,2 MB |
+| `closing.webp` | Gambar halaman masuk, dirender di Blender | 0,2 MB |
+| `closing-besar.webp` | Potongan `closing.webp` tanpa tepi kosong, untuk penutup halaman depan | 0,2 MB |
 
 Ponsel dan perangkat hemat data mulai dari gambar diam; model 4,2 MB baru diunduh bila pengguna menekan `Aktifkan 3D`.
 

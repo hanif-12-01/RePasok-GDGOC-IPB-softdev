@@ -108,7 +108,7 @@ Kolom "Perintah untuk semua pesanan" di Antrean (`POST /batches`, maksimal 128 k
 | --- | --- | --- |
 | `plan_task` | `excluded_refs`, `only_refs`, `not_allowed` | Menyimpan batasan toko dari perintah |
 | `scan_orders` | tidak ada | Menandai tiap pesanan: terancam, terancam bila telat, aman, atau data belum bisa dipakai; beserta penghalangnya. Tanpa angka stok |
-| `queue_subtasks` | `order_refs` (urut) | Mengantrekan satu tugas per pesanan |
+| `queue_subtasks` | `order_refs` (urut) | Mengantrekan satu tugas per pesanan; daftar kosong menutup perintah (`NO_MATCHING_ORDER`) |
 
 | Ditentukan model | Ditentukan server |
 | --- | --- |
@@ -125,6 +125,8 @@ Uji 27 Desember 2026 di situs publik dengan Gemini sungguhan, data demo sintetis
 - 20 panggilan alat, sekitar 40 detik, jadwal resmi tidak berubah.
 
 Baru **satu kali** dengan satu kalimat, jadi ini belum membuktikan model selalu memahami perintah dengan benar. Tes otomatis memakai model tiruan.
+
+Perintah yang hanya menyebut satu toko ("tolong amankan toko A karena terancam") menghasilkan satu tugas untuk toko itu. Ini diuji dengan model tiruan; dengan Gemini sungguhan **belum diuji**.
 
 ### Siapa yang menentukan jawaban
 

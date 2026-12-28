@@ -267,3 +267,51 @@ Model 3D, tiga foto, atribusi, dan angka contoh A-B-C tidak berubah.
 Hasil Playwright pada build produksi (Edge, 26 Desember 2026): 40 lulus. LCP dan ukuran unduhan belum diukur ulang.
 Belum diuji: ponsel fisik, Safari, Firefox, dan pembaca layar. Contoh tampilan:
 [desktop](aplikasi/landing-desktop.webp), [ukuran ponsel](aplikasi/landing-ponsel.webp).
+
+## 15. Hanya halaman depan
+
+Berlaku sejak 27 Desember 2026 dan mengalahkan bagian sebelumnya bila berbeda, termasuk urutan demo di bagian 14.
+
+| Bagian | Yang diubah |
+| --- | --- |
+| Tujuan | Halaman ini hanya menjelaskan, lalu mengantar ke `/login`. `Simulasi` dan `Coba demo`, yang menggabungkan ketiga peran di satu layar, dihapus. Alurnya dicoba di aplikasi dengan akun masing-masing |
+| Hero | Tombol utama `Masuk ke aplikasi`, tautan `Lihat cara kerja`. Isi melebar sampai 1640 piksel |
+| Masalah | Dua foto dan grafik stok per toko; adegan 3D di bagian ini dihapus |
+| Ruang kerja (baru) | Gambar layar aplikasi yang asli: papan admin gudang dan usulan di akun toko, data sintetis |
+| Warna dan huruf | Sama dengan aplikasi; huruf Onest |
+
+Demo untuk juri kini berjalan di aplikasi: admin gudang menulis perintah, kedua toko menjawab dari akun masing-masing, lalu admin gudang mengesahkan.
+
+Hasil Playwright pada build produksi (Edge, 27 Desember 2026): 29 lulus, termasuk lebar 320 sampai 1440 piksel. LCP belum diukur ulang.
+Belum diuji: ponsel fisik, Safari, Firefox, dan pembaca layar. Gambar di `docs/aplikasi/` dan `docs/landing-v3/` masih menampilkan versi lama.
+
+## 16. Pembuka berisi gambar, 3D pindah ke demo (28 Desember 2026)
+
+Atas tinjauan pemilik repo: halaman pertama terasa kosong.
+
+- Pembuka menjadi gambar penuh dengan judul dan tombol di kiri bawah. Tidak ada lagi model 3D, kartu Toko A, atau tulisan contoh data di sana.
+- Model 3D hanya ada di demo "Cara kerja". Keterangan toko pindah ke sana: Toko A terbuka lebih dulu, label lain bisa diklik, kartunya bisa ditutup. Di ponsel kartunya di bawah gambar.
+- `HeroExperience.tsx` dihapus.
+- Gambar pembuka ada di `apps/web/public/landing/hero/` (`desktop.webp` 1536x1024, `hp.webp` 1024x1536). Keduanya dibuat anggota tim dengan ChatGPT dari prompt yang disusun Claude, lalu disimpan ulang sebagai WebP. Toko dan orang di dalamnya tidak nyata; kaki halaman menyebutkannya.
+
+Diuji di Edge dengan `e2e/hero.spec.ts` dan `e2e/landing.spec.ts`: 27 lulus. Belum diuji di HP fisik, Safari, dan Firefox; belum di situs publik.
+
+## 17. Masalah dan Cara kerja digabung (28 Desember 2026)
+
+Masukan pemilik repo: asetnya terlalu banyak, ada bagian yang baru terlihat utuh setelah diperkecil, dan bagian 2 dan 3
+menceritakan alur yang sama.
+
+- Bagian "Tantangan" (tiga foto, dua kartu toko, dua grafik) dihapus. Isinya menjadi langkah 1 demo: stok tujuh hari
+  kedua toko sebagai dua baris angka.
+- Demo pindah ke bagian kedua dan muat dalam satu layar, diuji di 390x844, 1280x620, 1366x650, 1440x900, 1920x950.
+  Ruang kerja juga satu layar; di ponsel kedua kartunya digeser ke samping.
+- Penutup dibuat selayar penuh bersama kaki halaman: gambar 3D diperbesar (`closing-besar.webp`, potongan `closing.webp`
+  tanpa tepi kosong), tulisan di kiri bawah. Kaki halaman tinggal logo, satu kalimat, dan `Kredit gambar` yang bisa
+  dibuka; atribusi CC BY tetap ada di situ. `closing.webp` masih dipakai halaman masuk.
+
+## 18. Menyesuaikan lebar layar, kredit dipindah (28 Desember 2026)
+
+- Di lebar 901-1199 px tombol langkah demo keluar kotak; sekarang tersusun dua baris.
+- Panggung 3D tetap 4:3 di semua lebar, tidak lagi memanjang ke bawah di layar yang hampir persegi.
+- Atas permintaan pemilik repo, `Kredit gambar` dihapus dari halaman. Atribusi CC BY 4.0 pindah ke "Kredit aset" di
+  README.
