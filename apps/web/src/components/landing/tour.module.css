@@ -45,6 +45,8 @@
   justify-content: center;
   gap: 20px;
   min-height: calc(100svh - var(--atas));
+  /* batas atas area baca, dibaca useStory; tidak menggeser apa pun */
+  scroll-margin-top: var(--atas);
   padding: 24px 0 24px 22px;
 }
 
@@ -508,7 +510,7 @@
     justify-content: flex-start;
     gap: 12px;
     min-height: calc(100svh - var(--atas) - var(--panggung));
-    top: calc(var(--atas) + var(--panggung)); /* dipakai useStory meski blok tidak menempel */
+    scroll-margin-top: calc(var(--atas) + var(--panggung));
     padding: 18px 0 18px 14px;
   }
 
@@ -555,6 +557,7 @@
 @media (scripting: enabled) and (max-width: 760px) and (min-height: 760px) {
   .step {
     position: sticky;
+    top: calc(var(--atas) + var(--panggung));
   }
 
   .chapters > li::after {

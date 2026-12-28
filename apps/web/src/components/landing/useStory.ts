@@ -19,15 +19,17 @@ export function useStory(beats: readonly number[], reduced: boolean) {
       const items = [...listRef.current!.children] as HTMLElement[];
       const blocks = items.map((item) => item.firstElementChild as HTMLElement);
       // batas atas area baca: di bawah header, di ponsel juga di bawah panggung
-      const top = parseFloat(getComputedStyle(blocks[0]).top) || 73;
+      const top = parseFloat(getComputedStyle(blocks[0]).scrollMarginTop) || 73;
       const area = window.innerHeight - top;
       let step = 0;
       items.forEach((item, i) => {
         if (item.getBoundingClientRect().top <= top + area * 0.45) step = i;
       });
-      // panjang guliran selama blok menempel; blok yang tidak menempel memakai sepertiga area baca
-      const span = items[step].offsetHeight - blocks[step].offsetHeight || area * 0.3;
-      const done = (top - items[step].getBoundingClientRect().top) / span;
+      // blok yang menempel: adegannya berjalan selama ia ditahan. Blok yang tidak menempel (layar pendek):
+      // berjalan saat ia naik, dan selesai sebelum judulnya masuk ke bawah panggung.
+      const held = items[step].offsetHeight - blocks[step].offsetHeight;
+      const span = held || area * 0.45;
+      const done = ((held ? top : top + span) - items[step].getBoundingClientRect().top) / span;
       const inside = Math.min(Math.max(done * HOLD, 0), 1);
       const beat = reduced ? beats[step] - 1 : Math.min(beats[step] - 1, Math.floor(inside * beats[step]));
       blocks.forEach((block, i) => block.style.setProperty("--maju", String(i < step ? 1 : i > step ? 0 : inside)));

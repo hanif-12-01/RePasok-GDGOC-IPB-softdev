@@ -15,7 +15,7 @@ const at = (page: Page) => panel(page).evaluate((el) => `${el.dataset.step}.${el
 async function storyTo(page: Page, step: number, far = 0.95) {
   await page.locator("#cara-kerja ol > li").nth(step).evaluate((item, far) => {
     const block = item.firstElementChild as HTMLElement;
-    const top = parseFloat(getComputedStyle(block).top) || 73;
+    const top = parseFloat(getComputedStyle(block).scrollMarginTop) || 73;
     const span = (item as HTMLElement).offsetHeight - block.offsetHeight || (window.innerHeight - top) * 0.3;
     window.scrollTo({ top: item.getBoundingClientRect().top + window.scrollY - top + span * far, behavior: "instant" });
   }, far);
@@ -68,7 +68,8 @@ for (const [width, height] of [[390, 664], [390, 844], [768, 700], [920, 700], [
       expect(low, `isi penjelasan ${name}`).toBeLessThanOrEqual(height);
     }
     const tall = (id: string) => page.locator(id).evaluate((el) => Math.round(el.getBoundingClientRect().height));
-    expect(await tall("#ruang-kerja")).toBeLessThanOrEqual(height - 72);
+    // di ponsel kedua ruang kerja tersusun ke bawah, jadi bagiannya memang lebih dari satu layar
+    if (width > 600) expect(await tall("#ruang-kerja")).toBeLessThanOrEqual(height - 72);
     if (!wide && height < 720) return; // ponsel pendek: gambar penutup tetap besar, jadi boleh lewat sedikit
     const last = (await tall("section[aria-labelledby=judul-penutup]")) + (await tall("footer"));
     expect(last, "penutup dan kaki halaman").toBeLessThanOrEqual(height - 72);
@@ -90,6 +91,32 @@ for (const [width, height] of [[360, 640], [360, 740], [761, 700], [920, 700], [
       );
       expect(spill, name).toEqual([]);
     }
+  });
+
+// ukuran ponsel dengan bilah alamat: pendek, jadi penjelasannya tidak menempel
+for (const [width, height] of [[360, 640], [390, 664], [395, 700], [412, 915]] as const)
+  test(`${width}x${height}: di ponsel tidak ada yang menumpuk`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const clash = () =>
+      page.evaluate(() => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const found: string[] = [];
+        document.querySelectorAll("#cara-kerja ol > li").forEach((li, i) => {
+          if (box(li.firstElementChild!).bottom > box(li).bottom + 1) found.push(`penjelasan ${i + 1} keluar dari tempatnya`);
+          if (box(li.firstElementChild!).top < box(li).top - 1) found.push(`penjelasan ${i + 1} naik ke atas tempatnya`);
+        });
+        const [a, b] = [...document.querySelectorAll("#ruang-kerja li")].map(box);
+        if (b.top < a.bottom) found.push("kedua ruang kerja tidak tersusun ke bawah");
+        if (b.right > document.documentElement.clientWidth) found.push("ruang kerja keluar layar");
+        return found;
+      });
+    for (const i of STEPS.keys()) {
+      await storyTo(page, i);
+      expect(await clash()).toEqual([]);
+    }
+    await page.locator("#ruang-kerja").scrollIntoViewIfNeeded();
+    expect(await clash()).toEqual([]);
   });
 
 test.describe("V04 cerita demo mengikuti guliran ke bawah", () => {

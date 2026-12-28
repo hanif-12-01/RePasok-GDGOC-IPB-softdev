@@ -22,7 +22,7 @@ const info = (page: Page) => demo(page).locator("[aria-live=polite]");
 async function storyTo(page: Page, step: number, far = 0.95) {
   await page.locator("#cara-kerja ol > li").nth(step).evaluate((item, far) => {
     const block = item.firstElementChild as HTMLElement;
-    const top = parseFloat(getComputedStyle(block).top) || 73;
+    const top = parseFloat(getComputedStyle(block).scrollMarginTop) || 73;
     const span = (item as HTMLElement).offsetHeight - block.offsetHeight || (window.innerHeight - top) * 0.3;
     window.scrollTo({ top: item.getBoundingClientRect().top + window.scrollY - top + span * far, behavior: "instant" });
   }, far);
