@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
-import { ScheduleChange } from "@/components/ScheduleChange";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SwapLanes } from "@/components/SwapLanes";
 import { ToolTrail } from "@/components/ToolTrail";
 import { apiMutate, wakeAgent } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
@@ -70,17 +70,7 @@ function ProposedChanges({ proposalId }: { proposalId: string }) {
   }
   return (
     <>
-      <ul className="changes">
-        {impact.orders.map((order) => (
-          <li key={order.order_id}>
-            <span>
-              <span className="who">{formatStore(order.store_id)}</span>{" "}
-              <span className="muted">Pesanan {order.order_id}</span>
-            </span>
-            <ScheduleChange from={order.current_eta_date} to={order.proposed_eta_date} />
-          </li>
-        ))}
-      </ul>
+      <SwapLanes rows={impact.orders} />
       <p className="muted">
         Selisih biaya {formatRupiah(impact.cost_change_idr)}. Tanggal ini masih usulan.
       </p>
@@ -167,7 +157,7 @@ function Analysis({ jobId }: { jobId: string }) {
   return (
     <>
       <p>
-        <Link href="/antrean">← Kembali ke Antrean pasokan</Link>
+        <Link href="/antrean">Kembali ke papan</Link>
         {data?.batch_id && (
           <>
             {" · "}
@@ -189,6 +179,8 @@ function Analysis({ jobId }: { jobId: string }) {
             </p>
           )}
 
+          <div className="with-trail">
+          <div>
           <section className="card" aria-labelledby="judul-status">
             <div className="card-head">
               <h2 id="judul-status">Pesanan {data.order_id}</h2>
@@ -269,13 +261,15 @@ function Analysis({ jobId }: { jobId: string }) {
             </section>
           )}
 
-          <details className="card" open>
+          </div>
+          <details className="trail" open>
             <summary>
               <h2>Jejak tindakan agen</h2>
             </summary>
             <ToolTrail tools={data.tools} />
             {data.stage && <p className="muted">Tahap terakhir tercatat: {stageLabel(data.stage)}</p>}
           </details>
+          </div>
         </>
       )}
     </>

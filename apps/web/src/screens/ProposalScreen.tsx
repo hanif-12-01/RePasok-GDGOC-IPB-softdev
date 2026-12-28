@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
-import { ScheduleChange } from "@/components/ScheduleChange";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StockBars } from "@/components/StockBars";
+import { SwapLanes } from "@/components/SwapLanes";
 import { apiMutate } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDate, formatDateTime, formatRupiah, formatStore } from "@/lib/format";
+import { formatDate, formatDateTime, formatRupiah } from "@/lib/format";
 import { useAction, usePolling, useResource } from "@/lib/hooks";
 import { PROPOSAL_STATE_TEXT, reasonText } from "@/lib/labels";
 import type {
@@ -91,8 +92,13 @@ function StoreView({
       .then(() => setAsking(null));
   }
 
+  const onTime = (rows: StoreProjection[]) => rows.find((row) => row.late_days === 0);
+  const now = onTime(impact.projection.baseline);
+  const next = onTime(impact.projection.proposed);
+  const highest = Math.max(1, ...[now, next].flatMap((row) => row?.days.map((day) => day.stock) ?? []));
+
   return (
-    <>
+    <div className="with-side">
       <section className="card" aria-labelledby="judul-jadwal">
         <h2 id="judul-jadwal">
           {committed
@@ -121,9 +127,14 @@ function StoreView({
             ? "Biaya kirim tidak berubah."
             : `Biaya kirim berubah ${formatRupiah(impact.cost_change_idr)}.`}
         </p>
-        <p>
-          <strong>Dampak ke stok Anda.</strong> {stockSummary(impact)}
-        </p>
+        <h3>Stok Anda tujuh hari ke depan</h3>
+        {now && next && (
+          <div className="stock-compare" aria-hidden="true">
+            <StockBars title="Jadwal sekarang" row={now} unit={impact.unit} max={highest} />
+            <StockBars title="Jadwal usulan" row={next} unit={impact.unit} max={highest} />
+          </div>
+        )}
+        <p>{stockSummary(impact)}</p>
         <details>
           <summary>Lihat rincian simulasi</summary>
           <table>
@@ -150,7 +161,7 @@ function StoreView({
         </details>
       </section>
 
-      <section className="card" aria-labelledby="judul-keputusan">
+      <section className="card decide" aria-labelledby="judul-keputusan">
         <h2 id="judul-keputusan">Keputusan Anda</h2>
         <ErrorNotice error={decide.error} mutation />
         <SuccessNotice message={decide.notice} />
@@ -203,7 +214,7 @@ function StoreView({
           </div>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -255,6 +266,7 @@ function DistributorView({
   return (
     <>
       <ApprovalSteps state={proposal.state} />
+      <div className="with-side">
       <section className="card" aria-labelledby="judul-jadwal">
         <h2 id="judul-jadwal">
           {proposal.state === "COMMITTED"
@@ -263,24 +275,15 @@ function DistributorView({
               ? "Pertukaran yang diusulkan"
               : "Usulan lama, tidak dipakai"}
         </h2>
-        <ul className="changes">
-          {impact.orders.map((order) => (
-            <li key={order.order_id}>
-              <span>
-                <span className="who">
-                  {formatStore(order.store_id)}, pesanan {order.order_id}
-                </span>
-                {proposal.state !== "DRAFT" && OPEN.has(proposal.state) && (
-                  <span className="muted">
-                    {" "}
-                    · {order.decision ? CHOICE_LABELS[order.decision] : "Belum menjawab"}
-                  </span>
-                )}
-              </span>
-              <ScheduleChange from={order.current_eta_date} to={order.proposed_eta_date} />
-            </li>
-          ))}
-        </ul>
+        <SwapLanes
+          rows={impact.orders}
+          note={(order) =>
+            proposal.state !== "DRAFT" &&
+            OPEN.has(proposal.state) && (
+              <small>{order.decision ? CHOICE_LABELS[order.decision] : "Belum menjawab"}</small>
+            )
+          }
+        />
         <p>Selisih biaya {formatRupiah(impact.cost_change_idr)}.</p>
         {impact.reason_code && <p>{reasonText(impact.reason_code)}</p>}
         <p>
@@ -288,7 +291,7 @@ function DistributorView({
         </p>
       </section>
 
-      <section className="card" aria-labelledby="judul-langkah">
+      <section className="card decide" aria-labelledby="judul-langkah">
         <h2 id="judul-langkah">Langkah berikutnya</h2>
         <ErrorNotice error={publish.error} mutation />
         <SuccessNotice message={publish.notice} />
@@ -336,6 +339,7 @@ function DistributorView({
           </Link>
         )}
       </section>
+      </div>
     </>
   );
 }
@@ -350,7 +354,7 @@ function ProposalDetail({ proposalId, role }: { proposalId: string; role: Role }
   return (
     <>
       <p>
-        <Link href="/usulan">← Semua usulan</Link>
+        <Link href="/usulan">Semua usulan</Link>
       </p>
       <ErrorNotice error={error} onRetry={() => void reload()} />
       {!data && loading && <p role="status">Memuat usulan…</p>}

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DAYS, SCENARIOS, SHOPS, lateLabel, totals } from "@/lib/landing";
 import { NetworkStage } from "./NetworkStage";
 import { CheckIcon } from "./icons";
-import { HOME, arrivals, type NodeId, type Pose } from "./network";
+import { HOME, NODES, arrivals, describe, type Mode, type NodeId, type Pose } from "./network";
 import stageStyles from "./stage.module.css";
 import styles from "./tour.module.css";
 import { useStage } from "./useStage";
@@ -14,55 +14,77 @@ const { ab, ac } = SCENARIOS.cases;
 const PAIRS = [ab, ac];
 const EMPTY_DAY = SHOPS.A.closing.awal.indexOf(0) + 1; // hari pertama rak A habis
 const DUE = SHOPS.A.arrival.awal;
+const before = totals(ab, "baseline");
+// Gambar pada langkah pertama menunjukkan satu hari yang sama: rak A sudah kosong, rak B sudah kelebihan.
+const SHOWN_DAY = EMPTY_DAY;
 
-type Chapter = { title: string; text: string; more: string; pose: Pose; marks: NodeId[]; routes: NodeId[] };
+type Chapter = { title: string; text: string; pose: Pose; marks: NodeId[]; routes: NodeId[] };
 
 const CHAPTERS: Chapter[] = [
   {
-    title: "Deteksi",
-    text: `Stok Toko A habis pada akhir H${EMPTY_DAY}, sedangkan kirimannya baru tiba H${DUE}. RePasok menghitung ini sebelum rak kosong.`,
-    more: `Dasarnya stok ${SHOPS.A.stock} unit, penjualan ${SHOPS.A.demand} unit per hari, dan jadwal kiriman yang sudah ada.`,
-    pose: { at: "A", blend: 0.95, zoom: 1.9 },
-    marks: ["A"],
+    title: "Masalah",
+    text: `Rak Toko A kosong pada akhir H${EMPTY_DAY}, padahal kirimannya baru tiba H${DUE}. Toko B justru menerima lebih dari isi raknya.`,
+    pose: { at: "A", blend: 0.6, zoom: 1.45 },
+    marks: ["A", "B"],
     routes: [],
   },
   {
-    title: "Cari alternatif",
-    text: "Agen mencari pesanan lain yang setara: distributor, produk, dan jumlahnya sama, dan belum lewat batas perubahan jadwal.",
-    more: "Pada contoh ini Toko B dan Toko C memenuhi syarat. Belum ada jadwal yang berubah.",
+    title: "Cari pasangan",
+    text: "Agen mencari pesanan yang setara: distributor, produk, dan jumlahnya sama, dan jadwalnya masih boleh diubah.",
     pose: { ...HOME, turn: 9 },
     marks: ["B", "C"],
     routes: ["B", "C"],
   },
   {
     title: "Uji rencana",
-    text: `Setiap pasangan dihitung pada ${ab.proposed.scenarios.length} kemungkinan keterlambatan, bukan hanya saat semuanya tepat waktu.`,
-    more: `B dan C sama-sama menutup kekurangan Toko A. B dipilih karena mencegah kelebihan ${totals(ab, "baseline").excessPartner} unit, sedangkan C ${totals(ac, "baseline").excessPartner} unit.`,
+    text: `Tiap pasangan dihitung pada ${ab.proposed.scenarios.length} kemungkinan keterlambatan. B dipilih karena mencegah kelebihan ${before.excessPartner} unit, sedangkan C ${totals(ac, "baseline").excessPartner} unit.`,
     pose: { at: "B", blend: 0.45, zoom: 1.35, turn: -6 },
     marks: ["A", "B"],
     routes: ["A", "B"],
   },
   {
     title: "Ajukan",
-    text: "Hasilnya disimpan sebagai draf. Toko A dan Toko B menyetujui untuk dirinya sendiri, lalu distributor yang mengesahkan.",
-    more: "Sampai semuanya setuju, jadwal lama tetap berlaku.",
+    text: "Hasilnya disimpan sebagai draf. Toko A dan Toko B menyetujui, lalu distributor mengesahkan. Sampai itu, jadwal lama tetap berlaku.",
     pose: HOME,
     marks: ["A", "B"],
     routes: [],
   },
 ];
 
-/** Stok A turun hari demi hari pada bab pertama, lalu berhenti sehari sebelum kiriman tiba. */
-function DetectDetail({ day }: { day: number }) {
+/** Stok tujuh hari kedua toko pada jadwal sekarang, dibaca sekali pandang. */
+function ProblemDetail() {
   return (
-    <div className={styles.countdown}>
-      {DAYS.map((d) => (
-        <span key={d} data-past={d <= day} data-due={d === DUE} data-empty={d <= day && SHOPS.A.closing.awal[d - 1] === 0}>
-          <small>H{d}</small>
-          <b>{d === DUE ? "Tiba" : d <= day ? SHOPS.A.closing.awal[d - 1] : "·"}</b>
-        </span>
+    <div className={styles.problem}>
+      {(["A", "B"] as const).map((shop) => (
+        <div key={shop} className={styles.strip} role="group" aria-label={`Stok akhir hari Toko ${shop}`}>
+          <p>
+            <strong>Toko {shop}</strong>
+            <span>
+              {shop === "A" ? `kurang ${before.shortageA} unit` : `lebih ${before.excessPartner} unit dari isi rak`}
+            </span>
+          </p>
+          {DAYS.map((d) => {
+            const units = SHOPS[shop].closing.awal[d - 1];
+            const due = d === SHOPS[shop].arrival.awal;
+            return (
+              <span
+                key={d}
+                data-shown={d === SHOWN_DAY}
+                data-empty={units === 0}
+                data-over={units > SHOPS[shop].capacity}
+                data-due={due}
+              >
+                <small>{due ? "tiba" : `H${d}`}</small>
+                <b>{units}</b>
+              </span>
+            );
+          })}
+        </div>
       ))}
-      <p>Stok Toko A tiap akhir hari, dalam unit</p>
+      <p className={styles.same}>
+        <strong>Kiriman keduanya sama: {SCENARIOS.qty} unit dari satu distributor.</strong> Yang perlu diubah hanya
+        gilirannya.
+      </p>
     </div>
   );
 }
@@ -124,41 +146,58 @@ function SubmitDetail() {
           </li>
         ))}
       </ul>
-      <a href="#coba">Coba proses persetujuannya</a>
     </div>
   );
 }
 
-/** Satu panggung, empat bab, dipindah dengan tombol. */
+/** Satu panggung, empat langkah, seluruhnya muat dalam satu layar. */
 export function GuidedSupplyTour() {
   const stage = useStage("tur");
   const [active, setActive] = useState(0);
-  const [day, setDay] = useState(1);
+  // Keterangan toko yang dipilih pada gambar; tertutup sampai pengunjung memilih label.
+  const [picked, setPicked] = useState<NodeId | null>(null);
   const chapter = CHAPTERS[active];
+  const mode: Mode = active < 2 ? "awal" : "usulan";
+  const info = picked ? describe(picked, mode) : null;
 
-  // Bab 1: stok turun mengikuti fixture sampai sehari sebelum kiriman tiba.
-  useEffect(() => {
-    if (active !== 0) return setDay(1);
-    if (stage.reduced) return setDay(DUE - 1);
-    const timer = setInterval(() => setDay((d) => Math.min(d + 1, DUE - 1)), 650);
-    return () => clearInterval(timer);
-  }, [active, stage.reduced]);
-
-  const chips = useMemo(() => arrivals(active === 2 || active === 3 ? "usulan" : "awal"), [active]);
-  const pins = useMemo<NodeId[]>(() => (active === 0 ? ["A"] : ["warehouse", "A", "B", "C"]), [active]);
+  const chips = useMemo(() => arrivals(mode), [mode]);
+  const pins = useMemo<NodeId[]>(() => (active === 0 ? ["A", "B"] : ["warehouse", "A", "B", "C"]), [active]);
   const stock = useMemo(
-    () => (active === 0 ? { A: { units: SHOPS.A.closing.awal[day - 1], capacity: SHOPS.A.capacity } } : undefined),
-    [active, day],
+    () =>
+      active === 0
+        ? {
+            A: { units: SHOPS.A.closing.awal[SHOWN_DAY - 1], capacity: SHOPS.A.capacity },
+            B: { units: SHOPS.B.closing.awal[SHOWN_DAY - 1], capacity: SHOPS.B.capacity },
+          }
+        : undefined,
+    [active],
   );
 
   return (
     <div className={styles.tour} data-active={active}>
+      <h2 id="judul-cara" className={styles.title}>
+        Rak Toko A kosong sebelum kirimannya tiba.
+      </h2>
+
+      <div className={styles.controls} role="group" aria-label="Langkah demo" data-js>
+        {CHAPTERS.map((item, i) => (
+          <button
+            key={item.title}
+            type="button"
+            aria-label={`Bab ${i + 1}: ${item.title}`}
+            aria-current={i === active ? "step" : undefined}
+            onClick={() => setActive(i)}
+          >
+            <b>{i + 1}</b> {item.title}
+          </button>
+        ))}
+      </div>
+
       <ol className={styles.chapters}>
         {CHAPTERS.map((item, i) => (
           <li key={item.title} data-active={i === active}>
             <h3>{item.title}</h3>
             <p>{item.text}</p>
-            <p className={styles.more}>{item.more}</p>
           </li>
         ))}
       </ol>
@@ -173,42 +212,38 @@ export function GuidedSupplyTour() {
           routes={chapter.routes}
           stock={stock}
           paused={stage.reduced}
-          framed
+          selected={picked ?? undefined}
+          onSelect={setPicked}
           alt={`Ilustrasi jaringan pasokan, bab ${active + 1}: ${chapter.title}`}
         >
           <p className={stageStyles.badge}>
-            {active < 2 ? "Jadwal awal" : active === 2 ? "Usulan · sedang diuji" : "Masih draf · belum disetujui"}
+            {active === 0 ? `Jadwal awal · akhir H${SHOWN_DAY}` : active === 1 ? "Jadwal awal" : active === 2 ? "Usulan · sedang diuji" : "Masih draf · belum disetujui"}
           </p>
           {chapter.routes.length > 0 && (
             <p className={styles.legend}>Alur informasi jadwal, bukan barang</p>
           )}
         </NetworkStage>
+        <div className={styles.info} aria-live="polite">
+          {picked && info && (
+            <div className={styles.card}>
+              <p className={styles.who}>
+                <strong>{NODES[picked].label}</strong>
+                <em data-tone={info.tone}>{info.badge}</em>
+                <button type="button" aria-label="Tutup keterangan" onClick={() => setPicked(null)}>
+                  ×
+                </button>
+              </p>
+              {info.lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          )}
+        </div>
         <div className={styles.detail} key={active}>
-          {active === 0 && <DetectDetail day={day} />}
+          {active === 0 && <ProblemDetail />}
           {active === 1 && <CandidateDetail />}
           {active === 2 && <TestDetail />}
           {active === 3 && <SubmitDetail />}
-        </div>
-        <div className={styles.controls} role="group" aria-label="Bab tur" data-js>
-          <button type="button" onClick={() => setActive(active - 1)} disabled={active === 0}>
-            Sebelumnya
-          </button>
-          <div>
-            {CHAPTERS.map((item, i) => (
-              <button
-                key={item.title}
-                type="button"
-                aria-label={`Bab ${i + 1}: ${item.title}`}
-                aria-current={i === active ? "step" : undefined}
-                onClick={() => setActive(i)}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={() => setActive(active + 1)} disabled={active === CHAPTERS.length - 1}>
-            Berikutnya
-          </button>
         </div>
       </div>
     </div>

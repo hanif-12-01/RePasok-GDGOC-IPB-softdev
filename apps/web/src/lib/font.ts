@@ -1,3 +1,3 @@
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Onest } from "next/font/google";
 
-export const appFont = Plus_Jakarta_Sans({ subsets: ["latin"], display: "swap" });
+export const appFont = Onest({ subsets: ["latin"], display: "swap" });

@@ -31,9 +31,6 @@ type Props = {
   selected?: NodeId;
   onSelect?: (id: NodeId) => void;
   handleRef?: RefObject<SceneHandle | null>;
-  /** Panel gelap dengan tepi membulat; tanpa ini model berdiri bebas (hero). */
-  framed?: boolean;
-  priority?: boolean;
   children?: ReactNode;
 };
 
@@ -52,7 +49,7 @@ function vanPath(variant: Variant): string {
 
 export function NetworkStage({
   stage, chips, alt, pose = HOME, pins = NODE_IDS, marks = NONE, routes = NONE, stock, trip = "dock", onTripEnd,
-  paused = false, selected, onSelect, handleRef, framed, priority, children,
+  paused = false, selected, onSelect, handleRef, children,
 }: Props) {
   const { variant, hydrated, ready, show } = stage;
   const points = posters[variant];
@@ -69,7 +66,7 @@ export function NetworkStage({
   };
 
   return (
-    <div className={framed ? styles.frame : styles.free} ref={stage.ref} data-stage-3d={ready}>
+    <div className={styles.frame} ref={stage.ref} data-stage-3d={ready}>
       <div className={styles.film} data-stage>
         {/* lapisan ringan: tampil sebelum 3D siap, atau bila 3D tidak dipakai */}
         <div className={styles.light} data-hidden={ready}>
@@ -87,8 +84,7 @@ export function NetworkStage({
                 width={1600}
                 height={1200}
                 alt={alt}
-                loading={priority ? undefined : "lazy"}
-                fetchPriority={priority ? "high" : undefined}
+                loading="lazy"
               />
             </picture>
             {hydrated && !ready && (
@@ -157,7 +153,7 @@ export function NetworkStage({
         )}
       </div>
       {children}
-      {framed && hydrated && (
+      {hydrated && (
         <button
           type="button"
           className={styles.switch}

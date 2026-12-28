@@ -1,7 +1,6 @@
 "use client";
 
-// Mengatur panggung mana yang boleh memakai WebGL. Halaman punya beberapa panggung (hero, tantangan,
-// tur, demo), tetapi hanya satu kanvas yang terpasang: panggung yang paling terlihat. Sisanya memakai
+// Mengatur panggung mana yang boleh memakai WebGL. Halaman punya beberapa panggung (hero dan tur), tetapi hanya satu kanvas yang terpasang: panggung yang paling terlihat. Sisanya memakai
 // gambar diam dengan susunan yang sama.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 

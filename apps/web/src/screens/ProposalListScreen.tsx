@@ -92,7 +92,7 @@ function Group({ id, title, items }: { id: string; title: string; items: Proposa
   return (
     <section aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <ul className="stack">
+      <ul className="cards">
         {items.map((item) => (
           <ProposalCard key={item.proposal_id} item={item} />
         ))}

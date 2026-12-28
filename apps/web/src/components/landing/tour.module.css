@@ -1,8 +1,20 @@
-/* Kiri: tombol bab, penjelasan, dan angkanya. Kanan: panggung. */
+/* Seluruh demo muat dalam satu layar. Kiri: judul, langkah, dan angkanya. Kanan: panggung. */
 .tour {
   display: grid;
-  grid-template: "controls stage" auto "text stage" auto "detail stage" 1fr / minmax(0, 5fr) minmax(0, 7fr);
-  gap: 20px clamp(28px, 3.4vw, 52px);
+  /* jarak atasnya tetap (tidak ditengahkan), supaya tombol tidak bergeser saat langkah diganti */
+  grid-template: ". stage" clamp(0px, calc((100svh - 121px - 460px) / 2), 170px) "title stage" auto "controls stage" auto "text stage" auto "detail stage" auto ". stage" 1fr / minmax(0, 5fr) minmax(0, 7fr);
+  gap: 0 clamp(24px, 3vw, 48px);
+  min-height: min(calc(100svh - 121px), 780px);
+}
+
+.title,
+.controls,
+.chapters {
+  margin-bottom: 14px;
+}
+
+.title {
+  grid-area: title;
 }
 
 .show {
@@ -11,44 +23,118 @@
 
 .show > div:first-child {
   grid-area: stage;
-  height: clamp(440px, 37vw, 540px);
+  /* bentuknya tetap 4:3 di lebar berapa pun, supaya gudang dan toko tidak terpotong */
+  align-self: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: calc(100svh - 121px);
 }
 
 .chapters {
   grid-area: text;
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* satu bab terlihat; tanpa JavaScript semuanya terbaca */
+.chapters {
+  margin-top: 0;
+  margin-inline: 0;
+}
+
+/* satu langkah terlihat; tanpa JavaScript semuanya terbaca */
 @media (scripting: enabled) {
   .chapters li:not([data-active="true"]) {
     display: none;
+  }
+
+  /* judul langkah sudah tertulis pada tombolnya */
+  .chapters h3 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
 @media (scripting: none) {
   .chapters li {
-    margin-bottom: 28px;
+    margin-bottom: 16px;
   }
 }
 
-.chapters h3 {
-  margin: 0 0 10px;
-  font-size: clamp(24px, 2.1vw, 30px);
-  letter-spacing: -0.03em;
-}
-
 .chapters p {
-  max-width: 48ch;
-  margin: 0 0 10px;
+  max-width: 52ch;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.55;
 }
 
-.chapters .more {
+/* keterangan toko: menumpang di kanan atas panggung */
+.info {
+  grid-area: stage;
+  z-index: 3;
+  align-self: start;
+  justify-self: end;
+  margin: 14px 14px 0 0;
+}
+
+.card {
+  width: 260px;
+  padding: 10px 14px 14px;
+  border-radius: 16px;
+  background: #f6f7ef;
+  color: #10261d;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.card p {
   margin: 0;
-  color: #50645b;
-  font-size: 15px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.who strong {
+  font-size: 16px;
+}
+
+.who em {
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: #e4f3ea;
+  color: #125c42;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.who em[data-tone="risk"] {
+  background: #fbebda;
+  color: #8a4f12;
+}
+
+.who em[data-tone="pending"] {
+  background: #f5ba70;
+  color: #0d3b2b;
+}
+
+.who button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 -10px 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
 }
 
 .legend {
@@ -59,7 +145,7 @@
   margin: 0;
   padding: 7px 12px;
   border-radius: 8px;
-  background: rgba(16, 41, 35, 0.82);
+  background: rgba(13, 59, 43, 0.82);
   color: #f6f7ef;
   font-size: 12.5px;
 }
@@ -69,7 +155,7 @@
   display: inline-block;
   width: 22px;
   margin-right: 7px;
-  border-top: 3px dashed #b8ed90;
+  border-top: 3px dashed #c8f07c;
   vertical-align: middle;
 }
 
@@ -85,64 +171,73 @@
   }
 }
 
-/* bab 1 */
+/* langkah 1: dua baris stok, tujuh hari */
 
-.countdown {
+.problem {
+  display: grid;
+  gap: 10px;
+}
+
+.strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
-.countdown span {
+.strip p {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.strip p span {
+  color: #8a4f12;
+}
+
+.strip > span {
   display: grid;
-  gap: 2px;
-  padding: 9px 4px;
-  border: 1px solid #dce5df;
-  border-radius: 10px;
+  padding: 4px 2px;
+  border: 1px solid #dbe5dc;
+  border-radius: 9px;
   text-align: center;
   line-height: 1.25;
-  transition: background-color 0.25s ease;
 }
 
-.countdown small {
-  color: #50645b;
-  font-size: 13px;
+.strip small {
+  color: #4f6358;
+  font-size: 12px;
 }
 
-.countdown b {
-  font-size: 21px;
+.strip b {
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 
-.countdown [data-past="true"] {
-  background: #edf2ee;
+.strip [data-shown="true"] {
+  background: #e6eae2;
 }
 
-.countdown [data-empty="true"] {
+.strip :is([data-empty="true"], [data-over="true"]) {
   border-color: #b96b22;
   color: #8a4f12;
 }
 
-.countdown [data-due="true"] {
-  border: 2px solid #f5ba70;
-  background: #f5ba70;
-  color: #102923;
+.strip [data-due="true"] small {
+  color: #0b7552;
+  font-weight: 700;
 }
 
-.countdown [data-due="true"] small {
-  color: #102923;
-}
-
-.countdown [data-due="true"] b {
-  font-size: 16px;
-  line-height: 26px;
-}
-
-.countdown p {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  color: #50645b;
-  font-size: 13.5px;
+.problem .same {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #0d3b2b;
+  color: #f6f7ef;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 /* bab 2 */
@@ -161,7 +256,7 @@
   display: grid;
   gap: 4px;
   padding-top: 12px;
-  border-top: 2px solid #0f7255;
+  border-top: 2px solid #0b7552;
   font-size: 15px;
 }
 
@@ -170,7 +265,7 @@
 }
 
 .candidates span {
-  color: #50645b;
+  color: #4f6358;
 }
 
 /* bab 3 */
@@ -183,12 +278,12 @@
 
 .tests :is(th, td) {
   padding: 8px 10px 8px 0;
-  border-bottom: 1px solid #dce5df;
+  border-bottom: 1px solid #dbe5dc;
   text-align: left;
 }
 
 .tests thead th {
-  color: #50645b;
+  color: #4f6358;
   font-size: 12.5px;
   font-weight: 500;
   line-height: 1.3;
@@ -238,54 +333,85 @@
   font-weight: 700;
 }
 
-/* kontrol */
+/* tombol langkah */
 
 .controls {
   grid-area: controls;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.controls > div {
-  display: flex;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  justify-content: start;
+  gap: 6px;
 }
 
 .controls button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid #c3cdbf;
   border-radius: 10px;
   background: #fff;
-  color: #172923;
+  color: #10261d;
   font: inherit;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.controls button:disabled {
-  opacity: 0.45;
-  cursor: default;
+.controls button b {
+  margin-right: 3px;
 }
 
 .controls button[aria-current="step"] {
-  border-color: #143b2d;
-  background: #143b2d;
+  border-color: #0d3b2b;
+  background: #0d3b2b;
   color: #fff;
+}
+
+/* kolom kiri terlalu sempit untuk empat tombol sebaris */
+@media (min-width: 901px) and (max-width: 1199px) {
+  /* tombolnya dua baris, jadi jarak atasnya dikurangi */
+  .tour {
+    grid-template-rows: clamp(0px, calc((100svh - 121px - 540px) / 2), 170px) auto auto auto auto 1fr;
+  }
+
+  .controls {
+    grid-template-columns: 1fr 1fr;
+    justify-content: stretch;
+  }
 }
 
 @media (max-width: 900px) {
   .tour {
-    grid-template: "stage" auto "controls" auto "text" auto "detail" auto / minmax(0, 1fr);
-    gap: 16px;
+    min-height: 0;
+    grid-template: "title" auto "stage" auto "info" auto "controls" auto "text" auto "detail" auto / minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .show > div:first-child,
+  .info:not(:empty) {
+    margin-bottom: 14px;
+  }
+
+  /* di layar sempit kartu tidak muat di atas gambar */
+  .info {
+    grid-area: info;
+    justify-self: stretch;
+    margin: 0;
+  }
+
+  .info:empty {
+    display: none;
+  }
+
+  .card {
+    width: auto;
+    border: 1px solid #dbe5dc;
+    box-shadow: none;
   }
 
   .show > div:first-child {
-    height: min(73vw, 460px);
+    height: min(66vw, 460px);
   }
 
   .legend {
@@ -301,13 +427,22 @@
 }
 
 @media (max-width: 600px) {
-  .controls > div {
-    order: -1;
-    flex: 1 0 100%;
+  .controls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-content: stretch;
+    gap: 5px;
   }
 
   .controls button {
-    flex: 1;
+    padding: 4px 2px;
+    font-size: 12.5px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .controls button b {
+    display: block;
+    margin: 0;
   }
 
   .candidates {
@@ -323,55 +458,34 @@
     font-size: 14px;
   }
 
-  .countdown {
-    gap: 4px;
+  .strip {
+    gap: 3px;
   }
 
-  .countdown [data-due="true"] b {
-    font-size: 14px;
+  /* tabel tetap utuh satu layar: ikon di atas tulisan */
+  .tests {
+    font-size: 12px;
   }
 
-  /* empat skenario dibaca ke bawah */
-  .tests,
-  .tests tbody,
-  .tests tr {
+  .tests :is(th, td) {
+    padding-inline: 2px;
+  }
+
+  .tests svg {
     display: block;
-  }
-
-  .tests thead {
-    display: none;
-  }
-
-  .tests tr {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 16px;
-    margin-bottom: 14px;
-  }
-
-  .tests tbody th {
-    grid-column: 1 / -1;
-    font-size: 17px;
-  }
-
-  .tests td {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-  }
-
-  .tests td::after {
-    content: attr(data-label);
-    grid-column: 1 / -1;
-    color: #50645b;
-    font-size: 12.5px;
-    font-weight: 500;
-    white-space: normal;
+    margin: 0 0 2px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .detail {
     animation: none;
+  }
+}
+
+/* tanpa JavaScript tombol tutup tidak berfungsi, jadi tidak ditampilkan */
+@media (scripting: none) {
+  .who button {
+    display: none;
   }
 }

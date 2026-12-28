@@ -436,13 +436,10 @@ test("antrean bisa dipakai dengan papan tik, dicari, dan menandai yang perlu tin
   await expect(orderRow(distributor, "PO-A")).toHaveCount(0);
   await distributor.getByLabel("Cari ID pesanan, toko, atau produk").fill("");
 
-  await distributor.getByRole("button", { name: "Lihat kalender" }).click();
-  await check(distributor, "antrean-kalender");
-  await distributor.getByRole("button", { name: "Tutup kalender" }).click();
-
   await draftFromQueue(distributor);
   await distributor.goto("/antrean");
-  await expect(distributor.getByRole("button", { name: "Perlu tindakan (2)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(distributor.getByRole("button", { name: "Semua pesanan (7)" })).toHaveAttribute("aria-pressed", "true");
+  await distributor.getByRole("button", { name: "Perlu tindakan (2)" }).click();
   await expect(orderRow(distributor, "PO-C")).toHaveCount(0);
   await orderRow(distributor, "PO-A").click();
   await expect(distributor.getByRole("link", { name: "Tinjau draf usulan pesanan PO-A" })).toBeVisible();

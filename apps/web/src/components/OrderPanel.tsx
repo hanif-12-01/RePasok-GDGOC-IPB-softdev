@@ -83,7 +83,7 @@ export function OrderPanel({
   return (
     <aside className="card panel" aria-labelledby="judul-rincian" onKeyDown={handleKey}>
       <button type="button" className="link-button back" onClick={onClose}>
-        ← Kembali ke daftar
+        Tutup rincian
       </button>
       <div className="card-head">
         <h2 id="judul-rincian" ref={headingRef} tabIndex={-1}>

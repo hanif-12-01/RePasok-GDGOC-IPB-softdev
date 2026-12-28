@@ -1,6 +1,5 @@
-/* Panggung gudang dan toko: poster, label, dan kanvas 3D. Dipakai hero, tantangan, tur, dan demo. */
+/* Panggung gudang dan toko: poster, label, dan kanvas 3D. Dipakai tur di bagian Cara kerja. */
 
-.free,
 .frame {
   position: relative;
   isolation: isolate;
@@ -11,24 +10,12 @@
   width: 100%;
 }
 
-.free .film {
-  position: relative;
-}
-
-.free::before {
-  content: "";
-  position: absolute;
-  inset: 6% 0 2%;
-  z-index: -1;
-  background: radial-gradient(closest-side, #21483c 0%, #183a31 45%, rgba(16, 41, 35, 0) 100%);
-}
-
 /* bingkai boleh lebih pendek daripada 4:3; adegannya tetap di tengah */
 .frame {
   container-type: size;
   overflow: hidden;
   border-radius: 22px;
-  background: radial-gradient(circle at 50% 42%, #29574a 0%, #183a31 62%, #14322a 100%);
+  background: radial-gradient(circle at 50% 42%, #1d6149 0%, #134a37 62%, #0f4231 100%);
   color: #f6f7ef;
 }
 
@@ -75,7 +62,7 @@
 }
 
 .route {
-  stroke: #b8ed90;
+  stroke: #c8f07c;
   stroke-width: 3;
   stroke-dasharray: 9 7;
   animation: flow 1.2s linear infinite;
@@ -92,15 +79,15 @@
 }
 
 .road {
-  stroke: rgba(184, 237, 144, 0.6);
+  stroke: rgba(200, 240, 124, 0.6);
   stroke-width: 4;
   stroke-dasharray: 1;
   animation: draw 2.6s ease-in-out both;
 }
 
 .van {
-  fill: #b8ed90;
-  stroke: #102923;
+  fill: #c8f07c;
+  stroke: #0d3b2b;
   stroke-width: 5;
   offset-distance: 100%;
   animation: drive 2.6s ease-in-out both;
@@ -125,17 +112,8 @@
   transition: opacity 0.25s ease;
 }
 
-.free .live {
-  inset: -6% -12%;
-}
-
 .live[data-ready="true"] {
   opacity: 1;
-}
-
-/* saat difokuskan model diperbesar: haluskan tepi agar tidak terpotong tajam */
-.free .live[data-focused="true"] canvas {
-  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
 }
 
 .canvas {
@@ -164,7 +142,7 @@
   border: 0;
   border-radius: 99px;
   background: #f6f7ef;
-  color: #172923;
+  color: #10261d;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
   font: inherit;
   font-size: 13px;
@@ -193,7 +171,7 @@ button.pin {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #0f7255;
+  background: #0b7552;
 }
 
 .pin[data-tone="risk"]::before {
@@ -201,7 +179,7 @@ button.pin {
 }
 
 .pin[aria-pressed="true"] {
-  outline: 3px solid #b8ed90;
+  outline: 3px solid #c8f07c;
   outline-offset: 2px;
 }
 
@@ -218,12 +196,12 @@ button.pin {
 }
 
 .day[data-moved="true"] {
-  background: #b8ed90;
+  background: #c8f07c;
 }
 
 .day s {
   margin-right: 5px;
-  color: #50645b;
+  color: #4f6358;
 }
 
 /* gudang tidak punya hari: seimbangkan jarak kanannya */
@@ -240,7 +218,7 @@ button.pin {
   padding: 4px 10px;
   border-radius: 8px;
   background: #f5ba70;
-  color: #102923;
+  color: #0d3b2b;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -252,7 +230,7 @@ button.pin {
 }
 
 .badge[data-phase="committed"] {
-  background: #b8ed90;
+  background: #c8f07c;
 }
 
 .switch {
@@ -264,7 +242,7 @@ button.pin {
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  background: rgba(16, 41, 35, 0.78);
+  background: rgba(13, 59, 43, 0.78);
   color: #f6f7ef;
   font: inherit;
   font-size: 12.5px;
@@ -273,7 +251,7 @@ button.pin {
 }
 
 .switch:hover {
-  background: #102923;
+  background: #0d3b2b;
 }
 
 @media (max-width: 900px) {
@@ -283,10 +261,6 @@ button.pin {
 
   .frame .film {
     width: max(100cqw, 100cqh * 1170 / 960);
-  }
-
-  .free .live {
-    inset: -6% 0;
   }
 
   .pin {
@@ -312,11 +286,6 @@ button.pin {
   .day s {
     display: none;
   }
-
-  .free .badge {
-    top: 0;
-    left: 20px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -331,14 +300,6 @@ button.pin {
 
   .pin {
     font-size: 12px;
-  }
-}
-
-@media (max-width: 360px) {
-  .free .pin {
-    gap: 4px;
-    padding-left: 6px;
-    font-size: 11px;
   }
 }
 

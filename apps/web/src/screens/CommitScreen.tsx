@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
-import { ScheduleChange } from "@/components/ScheduleChange";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SwapLanes } from "@/components/SwapLanes";
 import { apiMutate } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
 import { formatDate, formatDateTime, formatRupiah, formatStore } from "@/lib/format";
@@ -76,7 +76,7 @@ function CommitDetail({ proposalId }: { proposalId: string }) {
   return (
     <>
       <p>
-        <Link href={`/usulan/${encodeURIComponent(proposalId)}`}>← Kembali ke usulan</Link>
+        <Link href={`/usulan/${encodeURIComponent(proposalId)}`}>Kembali ke usulan</Link>
       </p>
       <ErrorNotice error={error} onRetry={() => void reload()} />
       <div role="status" className="state">
@@ -90,20 +90,14 @@ function CommitDetail({ proposalId }: { proposalId: string }) {
         <h2 id="judul-setuju">
           {data.state === "COMMITTED" ? "Ringkasan pertukaran" : "Periksa sebelum mengesahkan"}
         </h2>
-        <ul className="checks">
-          {orders.map((order) => (
-            <li key={order.order_id} data-done={order.decision === "APPROVE"}>
-              <strong>{formatStore(order.store_id)}</strong>, pesanan {order.order_id}:{" "}
-              {order.decision === "APPROVE"
-                ? "setuju"
-                : order.decision === "REJECT"
-                  ? "menolak"
-                  : "belum menjawab"}
-              <br />
-              <ScheduleChange from={order.current_eta_date} to={order.proposed_eta_date} />
-            </li>
-          ))}
-        </ul>
+        <SwapLanes
+          rows={orders}
+          note={(order) => (
+            <small className="answer" data-done={order.decision === "APPROVE"}>
+              {order.decision === "APPROVE" ? "Setuju" : order.decision === "REJECT" ? "Menolak" : "Belum menjawab"}
+            </small>
+          )}
+        />
         <p>Selisih biaya {formatRupiah(data.my_impact.cost_change_idr)}.</p>
         <p className="muted">
           Versi usulan {data.revision}

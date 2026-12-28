@@ -124,6 +124,11 @@ export interface BatchOrderFlag {
   blocker: string | null;
 }
 
+/** `GET /orders/risks`: hitungan server, tanpa memanggil model. */
+export interface OrderRisks extends ItemList<BatchOrderFlag> {
+  checked_at: string;
+}
+
 export interface BatchTask {
   seq: number;
   order_id: string;
@@ -183,6 +188,7 @@ export interface StoreProjection {
   peak_excess: number;
   ending_stock: number;
   safe: boolean;
+  days: { date: string; stock: number; shortage: number; arrivals: number }[];
 }
 
 /** my_impact untuk toko: hanya data tokonya sendiri. */

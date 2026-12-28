@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { AppShell } from "@/components/AppShell";
+import "@/components/app.css";
+import { Logo } from "@/components/Logo";
 import { ErrorNotice } from "@/components/Notice";
 import { apiMutate } from "@/lib/api-client";
+import { appFont } from "@/lib/font";
 import { useAction } from "@/lib/hooks";
 import { afterLogin } from "@/lib/navigation";
 import type { Me } from "@/lib/types";
@@ -28,9 +31,14 @@ export function LoginScreen() {
   }
 
   return (
-    <AppShell title="Masuk">
-      <div className="login">
-        <form className="card" onSubmit={handleSubmit}>
+    <div className={`app login ${appFont.className}`}>
+      <main id="konten">
+        <Link href="/" className="brand" aria-label="RePasok, ke halaman depan">
+          <Logo on="light" />
+        </Link>
+        <form onSubmit={handleSubmit}>
+          <h1>Masuk</h1>
+          <p>Akun Anda menentukan layar yang terbuka.</p>
           <ErrorNotice error={login.error} />
           <label className="field">
             <span>Nama pengguna</span>
@@ -59,16 +67,23 @@ export function LoginScreen() {
             {login.busy ? "Memeriksa…" : "Masuk"}
           </button>
         </form>
-        <section aria-labelledby="judul-cara">
-          <h2 id="judul-cara">Untuk distributor dan toko yang dilayaninya</h2>
-          <p>Akun menentukan apa yang terlihat. Setiap toko hanya melihat data tokonya sendiri.</p>
-          <ol>
-            <li>Distributor mencari jadwal aman bersama agen.</li>
-            <li>Kedua toko yang terdampak menyetujui atau menolak.</li>
-            <li>Distributor mengesahkan. Baru saat itu jadwal resmi berubah.</li>
-          </ol>
-        </section>
-      </div>
-    </AppShell>
+        <p className="muted">Akun dibuat oleh pengelola. Belum ada pendaftaran sendiri.</p>
+      </main>
+      <aside aria-labelledby="judul-akun">
+        <h2 id="judul-akun">Satu alamat, dua ruang kerja.</h2>
+        <dl>
+          <div>
+            <dt>Akun admin gudang</dt>
+            <dd>Papan kiriman semua toko, perintah untuk agen, dan pengesahan jadwal.</dd>
+          </div>
+          <div>
+            <dt>Akun toko</dt>
+            <dd>Usulan jadwal untuk dijawab dan catatan stok toko sendiri.</dd>
+          </div>
+        </dl>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/landing/v3/closing.webp" alt="" width={2000} height={1080} />
+      </aside>
+    </div>
   );
 }

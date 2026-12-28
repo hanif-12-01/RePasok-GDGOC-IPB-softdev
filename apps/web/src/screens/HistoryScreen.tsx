@@ -71,7 +71,7 @@ function HistoryList() {
       {list.data && items.length === 0 && (
         <p className="card">Belum ada riwayat. Usulan muncul di sini setelah dikirim ke toko.</p>
       )}
-      <ul className="stack">
+      <ul className="history">
         {items.map((item, index) => (
           <HistoryItem key={item.proposal_id} item={item} startOpen={index === 0} />
         ))}

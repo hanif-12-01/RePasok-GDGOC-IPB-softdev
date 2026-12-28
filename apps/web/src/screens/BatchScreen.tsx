@@ -5,6 +5,8 @@ import { useEffect } from "react";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StoreMark } from "@/components/StoreMark";
+import { SwapLanes } from "@/components/SwapLanes";
 import { ToolTrail } from "@/components/ToolTrail";
 import { apiMutate, wakeAgent } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
@@ -20,7 +22,14 @@ import {
   statusTone,
   type Tone,
 } from "@/lib/labels";
-import type { BatchOrderFlag, BatchStatusPayload, BatchTask } from "@/lib/types";
+import type {
+  BatchOrderFlag,
+  BatchStatusPayload,
+  BatchTask,
+  DistributorImpact,
+  ItemList,
+  ProposalListItem,
+} from "@/lib/types";
 
 const WORKING = ["QUEUED", "RUNNING"];
 
@@ -28,9 +37,9 @@ function headline(data: BatchStatusPayload): string {
   if (WORKING.includes(data.status)) return "Agen sedang membaca perintah dan memeriksa semua toko.";
   if (data.status === "CANCELLED") return "Perintah dihentikan.";
   if (data.status === "CLOSED") {
-    return data.reason_code === "NO_ORDER_AT_RISK"
-      ? "Tidak ada toko yang terancam kehabisan, jadi tidak ada tugas."
-      : "Ada toko yang terancam, tetapi jadwalnya tidak bisa diubah. Alasannya ada di bawah.";
+    if (data.reason_code === "NO_ORDER_AT_RISK") return "Tidak ada toko yang terancam kehabisan, jadi tidak ada tugas.";
+    if (data.reason_code === "NO_MATCHING_ORDER") return "Tidak ada tugas untuk toko yang Anda sebut.";
+    return "Ada toko yang terancam, tetapi jadwalnya tidak bisa diubah. Alasannya ada di bawah.";
   }
   if (data.status !== "COMPLETED") return "Perintah belum berhasil dipecah menjadi tugas.";
 
@@ -53,11 +62,38 @@ function taskBadge(task: BatchTask): { label: string; tone: Tone } {
   return { label: ANALYSIS_STATUS_TEXT[task.status].label, tone: statusTone(task.status) };
 }
 
-function TaskItem({ task }: { task: BatchTask }) {
+const STAGES = ["Memahami perintah", "Memeriksa stok", "Membagi tugas", "Mencari jadwal"];
+
+/** Empat tahap kerja agen, dibaca dari alat yang sudah berhasil dipanggil. */
+function Progress({ data }: { data: BatchStatusPayload }) {
+  const done = (tool: string) => data.tools.some((entry) => entry.tool === tool && entry.result_code === "OK");
+  const passed = [
+    done("plan_task"),
+    done("scan_orders"),
+    data.tasks.length > 0,
+    data.tasks.length > 0 && !data.active,
+  ];
+  const now = data.active ? passed.indexOf(false) : -1;
+  return (
+    <ol className="steps" aria-label="Tahap kerja agen">
+      {STAGES.map((label, index) => {
+        const state = passed[index] ? "done" : index === now ? "now" : "next";
+        return (
+          <li key={label} data-state={state}>
+            <strong>{label}</strong>
+            {state === "done" ? "Selesai" : state === "now" ? "Sedang dikerjakan" : data.active ? "Belum" : "Tidak perlu"}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function TaskItem({ task, impact }: { task: BatchTask; impact?: DistributorImpact }) {
   const badge = taskBadge(task);
   const usable = task.proposal_id && task.proposal_state !== "STALE";
   return (
-    <li>
+    <li className="card">
       <div className="card-head">
         <h3>
           {task.seq}. {formatStore(task.store_id)} · Pesanan {task.order_id}
@@ -70,6 +106,7 @@ function TaskItem({ task }: { task: BatchTask }) {
           {task.partner_order_id}).
         </p>
       )}
+      {usable && impact && <SwapLanes rows={impact.orders} />}
       {!usable && task.reason_code && <p>Alasan: {reasonText(task.reason_code)}</p>}
       {task.pending_store_ids.length > 0 && (
         <p>Menunggu stok terbaru dari {task.pending_store_ids.map(formatStore).join(", ")}.</p>
@@ -103,6 +140,17 @@ function Batch({ batchId }: { batchId: string }) {
   const batch = useResource<BatchStatusPayload>(path);
   const cancel = useAction(batch.reload);
   const { data, error, loading, reload } = batch;
+  // Tanggal lama dan baru tiap draf ada pada usulannya.
+  const proposals = useResource<ItemList<ProposalListItem>>("/proposals");
+  const reloadProposals = proposals.reload;
+  const drafted = data?.tasks.map((task) => `${task.proposal_id}:${task.proposal_state}`).join() ?? "";
+  useEffect(() => {
+    if (drafted) void reloadProposals();
+  }, [drafted, reloadProposals]);
+  const impactOf = (proposalId: string | null) => {
+    const impact = proposals.data?.items.find((item) => item.proposal_id === proposalId)?.my_impact;
+    return impact && "orders" in impact ? impact : undefined;
+  };
 
   const active = data?.active ?? false;
   // Tugas yang menunggu data toko ikut dipantau: jawaban toko melahirkan tugas pengganti.
@@ -130,7 +178,7 @@ function Batch({ batchId }: { batchId: string }) {
   return (
     <>
       <p>
-        <Link href="/antrean">← Kembali ke Antrean pasokan</Link>
+        <Link href="/antrean">Kembali ke papan</Link>
       </p>
       <ErrorNotice error={error} onRetry={() => void reload()} />
       {!data && loading && <p role="status">Memuat perintah…</p>}
@@ -144,9 +192,13 @@ function Batch({ batchId }: { batchId: string }) {
             </p>
           )}
 
-          <section className="card" aria-labelledby="judul-perintah">
-            <h2 id="judul-perintah">Perintah Anda</h2>
-            <p>“{data.instruction}”</p>
+          <div className="with-trail">
+          <div>
+          <section className="card lead" aria-labelledby="judul-perintah">
+            <h2 id="judul-perintah">
+              <small>Perintah Anda</small>“{data.instruction}”
+            </h2>
+            <Progress data={data} />
             <div role="status">
               <p>
                 <strong>{headline(data)}</strong> Jadwal belum berubah oleh perintah ini.
@@ -177,15 +229,11 @@ function Batch({ batchId }: { batchId: string }) {
           </section>
 
           {data.tasks.length > 0 && (
-            <section className="card" aria-labelledby="judul-tugas">
+            <section aria-labelledby="judul-tugas">
               <h2 id="judul-tugas">Tugas ({data.tasks.length})</h2>
-              <p className="muted">
-                Dikerjakan satu per satu. Toko pasangan yang sudah dipakai satu tugas tidak dipakai
-                lagi oleh tugas lain.
-              </p>
               <ol className="stack">
                 {data.tasks.map((task) => (
-                  <TaskItem key={task.seq} task={task} />
+                  <TaskItem key={task.seq} task={task} impact={impactOf(task.proposal_id)} />
                 ))}
               </ol>
             </section>
@@ -207,6 +255,7 @@ function Batch({ batchId }: { batchId: string }) {
                   {data.orders.map((flag) => (
                     <tr key={flag.order_id}>
                       <th scope="row">
+                        <StoreMark storeId={flag.store_id} tone={RISK_TEXT[flag.risk].tone} />
                         {formatStore(flag.store_id)} <span className="muted">{flag.order_id}</span>
                       </th>
                       <td>
@@ -220,12 +269,14 @@ function Batch({ batchId }: { batchId: string }) {
             </section>
           )}
 
-          <details className="card" open>
+          </div>
+          <details className="trail" open>
             <summary>
               <h2>Jejak agen penyusun tugas</h2>
             </summary>
             <ToolTrail tools={data.tools} />
           </details>
+          </div>
         </>
       )}
     </>

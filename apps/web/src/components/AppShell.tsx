@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import "@/components/app.css";
 import { Logo } from "@/components/Logo";
+import { NavIcon } from "@/components/NavIcon";
 import { ErrorNotice } from "@/components/Notice";
 import { apiMutate } from "@/lib/api-client";
 import { appFont } from "@/lib/font";
@@ -32,7 +33,7 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
       <header>
         <div className="bar">
           <Link href={me ? HOME[me.role] : "/"} className="brand">
-            <Logo on={me ? "dark" : "auto"} />
+            <Logo on="light" />
           </Link>
           {me && (
             <>
@@ -50,6 +51,7 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
                               : undefined
                         }
                       >
+                        <NavIcon href={item.href} />
                         {item.label}
                       </Link>
                     </li>
@@ -57,7 +59,7 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
                 </ul>
               </nav>
               <div className="account">
-                <span>{me.store_id ? formatStore(me.store_id) : "Distributor"}</span>
+                <span>{me.store_id ? formatStore(me.store_id) : "Admin gudang"}</span>
                 <button type="button" onClick={handleLogout} disabled={logout.busy !== null}>
                   {logout.busy ? "Keluar…" : "Keluar"}
                 </button>

@@ -1,15 +1,9 @@
-// Bagian di bawah hero: brief Landing V3, uji V04-V11, V13, V15, V16.
-// Angka pembanding dibaca dari fixture simulator yang sama dengan halaman, kecuali angka yang ditulis di brief.
+import { readFileSync } from "node:fs";
+// Bagian di bawah hero: demo (masalah dan cara kerja), ruang kerja, dan jalan ke halaman masuk.
+// Halaman ini hanya menjelaskan. Alur persetujuan dijalankan di aplikasi dan diuji di operasional.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
 
-import { SCENARIOS, totals } from "@/lib/landing";
-
-const { ab } = SCENARIOS.cases;
-const problem = (page: Page) => page.locator("#masalah");
 const tour = (page: Page) => page.locator("#cara-kerja");
-const lab = (page: Page) => page.locator("#simulasi");
-const agent = (page: Page) => page.locator("#kendali-ai");
-const demo = (page: Page) => page.locator("#coba");
 const scene = (page: Page, id: string) => page.locator(`${id} div[data-turn]`);
 
 async function open(page: Page) {
@@ -22,249 +16,102 @@ async function open(page: Page) {
   return errors;
 }
 
-/** Posisi kendaraan sesudah model demo selesai dimuat. Model baru dimuat saat adegannya terlihat. */
-async function van(page: Page) {
-  await demo(page).locator("[data-stage-3d]").scrollIntoViewIfNeeded();
-  await expect(scene(page, "#coba")).toHaveAttribute("data-van", /\d/, { timeout: 20_000 });
-  return scene(page, "#coba").getAttribute("data-van");
-}
-
-/** Rak, grafik, dan pemutar hari ada di rincian yang tertutup. */
-const openDays = (page: Page) => lab(page).getByText("Lihat stok hari demi hari").click();
-
-const press = (page: Page, name: string) => demo(page).getByRole("button", { name, exact: true }).click();
-const status = (page: Page) => demo(page).locator("[data-phase] > strong").first();
-const calendar = (page: Page, name: string) => demo(page).getByRole("list", { name });
-
-/** Sampai satu persetujuan Toko A pada usulan A-B. */
-async function approvedByA(page: Page) {
-  await press(page, "Distributor: cari jadwal aman");
-  await press(page, "Distributor: terbitkan usulan");
-  await press(page, "Toko A: setuju");
-}
-
-test("Tantangan: satu hari menggerakkan kedua toko", async ({ page }) => {
+test("demo langkah 1: stok kedua toko terbaca sekali pandang, tanpa foto stok", async ({ page }) => {
   await open(page);
-  const days = (shop: string) => problem(page).getByRole("group", { name: `Stok akhir hari Toko ${shop}` });
-  await expect(problem(page).getByText("12 unit permintaan tak terpenuhi")).toBeVisible();
-  await expect(problem(page).getByText("6 unit melebihi kapasitas rak")).toBeVisible();
-  await days("A").getByRole("button", { name: /^H3/ }).click();
-  await expect(problem(page).getByRole("status")).toHaveText("Akhir H3 Toko A: 0 unit. Toko B: 44 unit, 4 di luar rak.");
-  await expect(problem(page).getByText("0 dari 30 unit", { exact: true })).toBeVisible();
-  await days("B").getByRole("button", { name: /^H2/ }).click();
-  await expect(problem(page).getByText("46 dari 40 unit", { exact: true })).toBeVisible();
-  await expect(days("A").locator("[aria-pressed=true]")).toHaveAccessibleName(/^H2/);
-  await problem(page).getByRole("button", { name: "Putar 7 hari" }).click();
-  await expect(problem(page).getByRole("status")).toContainText("Akhir H7", { timeout: 20_000 });
-  // rak 3D mengikuti hari yang dipilih
-  await problem(page).getByRole("button", { name: /^H3/ }).first().click();
-  await problem(page).locator("[data-stage-3d]").scrollIntoViewIfNeeded();
-  await expect(scene(page, "#masalah")).toHaveAttribute("data-cartons", /^A:0 /, { timeout: 20_000 });
+  const days = (shop: string) => tour(page).getByRole("group", { name: `Stok akhir hari Toko ${shop}` });
+  await expect(days("A")).toContainText("kurang 12 unit");
+  await expect(days("A").locator("b")).toHaveText(["8", "4", "0", "0", "0", "20", "16"]);
+  await expect(days("B")).toContainText("lebih 6 unit dari isi rak");
+  await expect(days("B").locator("b")).toHaveText(["28", "46", "44", "42", "40", "38", "36"]);
+  await expect(tour(page).getByText("Kiriman keduanya sama: 20 unit dari satu distributor.")).toBeVisible();
+  await expect(page.locator('img[src*="/landing/foto/"], img[srcset*="/landing/foto/"]')).toHaveCount(0);
 });
 
-test("foto hanya tiga, semuanya di Tantangan dan termuat", async ({ page }) => {
-  await open(page);
-  const photos = page.locator('img[src*="/landing/foto/"], img[srcset*="/landing/foto/"]');
-  await expect(photos).toHaveCount(3);
-  for (const photo of await photos.all()) {
-    await photo.scrollIntoViewIfNeeded();
-    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  }
-  await expect(problem(page).locator('img[src*="/landing/foto/"]')).toHaveCount(3);
-});
+for (const [width, height] of [[390, 844], [901, 700], [940, 904], [1024, 768], [1280, 620], [1366, 650], [1440, 900], [1920, 950]] as const)
+  test(`${width}x${height}: demo, ruang kerja, dan penutup masing-masing muat dalam satu layar`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const tall = (id: string) => page.locator(id).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    const top = () => tour(page).getByRole("button", { name: /^Bab 1:/ }).evaluate((el) => (el as HTMLElement).offsetTop);
+    await page.locator("#cara-kerja").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+    const before = await top();
+    for (const i of [1, 2, 3, 4]) {
+      await tour(page).getByRole("button", { name: new RegExp(`^Bab ${i}:`) }).click();
+      // header setinggi 73 px
+      expect(await tall("#cara-kerja"), `langkah ${i}`).toBeLessThanOrEqual(height - 72);
+      expect(await top(), `tombol bergeser di langkah ${i}`).toBe(before);
+    }
+    expect(await tall("#ruang-kerja")).toBeLessThanOrEqual(height - 72);
+    const last = (await tall("section[aria-labelledby=judul-penutup]")) + (await tall("footer"));
+    expect(last, "penutup dan kaki halaman").toBeLessThanOrEqual(height - 72);
+  });
+
+for (const [width, height] of [[360, 740], [768, 1024], [901, 700], [940, 904], [1024, 768], [1100, 800], [1200, 700]] as const)
+  test(`${width}x${height}: tidak ada isi demo yang keluar dari kotaknya`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.locator("#cara-kerja").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+    for (const i of [1, 2, 3, 4]) {
+      await tour(page).getByRole("button", { name: new RegExp(`^Bab ${i}:`) }).click();
+      const spill = await page.locator("#cara-kerja").evaluate((root) =>
+        [...root.querySelectorAll<HTMLElement>("h2, h3, p, button, li, th, td, table, [class*=strip]")]
+          // label di atas model 3D memang mengambang, bukan isi kotak
+          .filter((el) => !el.closest("[class*=frame]"))
+          .filter((el) => el.clientWidth > 1 && el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent?.trim().slice(0, 24)),
+      );
+      expect(spill, `langkah ${i}`).toEqual([]);
+    }
+  });
 
 test.describe("V04 tur empat bab", () => {
   test("tombol memindahkan bab; satu bab terlihat dan satu kanvas", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
-    for (const [i, title] of ["Deteksi", "Cari alternatif", "Uji rencana", "Ajukan"].entries()) {
+    for (const [i, title] of ["Masalah", "Cari pasangan", "Uji rencana", "Ajukan"].entries()) {
       await tour(page).getByRole("button", { name: `Bab ${i + 1}: ${title}` }).click();
       await expect(tour(page).locator("[data-active='true'] h3")).toHaveText(title, { timeout: 15_000 });
       await expect(tour(page).getByRole("button", { name: `Bab ${i + 1}: ${title}` })).toHaveAttribute("aria-current", "step");
-      await expect(tour(page).locator("h3:visible")).toHaveCount(1);
+      await expect(tour(page).locator("li:visible h3")).toHaveCount(1);
       expect(await page.locator("canvas").count()).toBeLessThanOrEqual(1);
     }
     await expect(tour(page).getByText("Masih draf · belum disetujui")).toBeVisible();
-    await expect(tour(page).getByRole("button", { name: "Berikutnya" })).toBeDisabled();
-    await tour(page).getByRole("button", { name: "Sebelumnya" }).click();
+    await tour(page).getByRole("button", { name: "Bab 3: Uji rencana" }).click();
     await expect(tour(page).locator("[data-active='true'] h3")).toHaveText("Uji rencana");
   });
-});
 
-test.describe("V05 dan V06 pembanding jadwal", () => {
-  test("hari dan jadwal menggerakkan kalender, rak, dan grafik bersama", async ({ page }) => {
+  test("rak 3D menunjukkan hari A kosong dan B kelebihan", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
-    await expect(lab(page).getByRole("slider", { name: "Hari" })).toBeHidden();
-    await openDays(page);
-    const root = lab(page).locator("[data-day]");
-    const units = (shop: string) => lab(page).locator(`[data-shop=${shop}] [data-units]`);
-    await lab(page).getByRole("button", { name: "H3", exact: true }).click();
-    await expect(units("A")).toHaveText("0 dari 30 unit");
-    await expect(units("B")).toHaveText("44 dari 40 unit");
-    await expect(lab(page).getByText("H3: awal 0 · usulan 20 unit")).toBeVisible();
-    await expect(lab(page).getByRole("list", { name: "Hari tiba pada jadwal awal" })).toContainText("H6");
-
-    await lab(page).getByRole("button", { name: "Usulan RePasok" }).click();
-    await expect(units("A")).toHaveText("20 dari 30 unit");
-    await expect(units("B")).toHaveText("24 dari 40 unit");
-    await expect(lab(page).getByRole("status")).toHaveText("Akhir H3, usulan (belum disetujui)");
-
-    for (let day = 1; day <= 7; day++) {
-      await lab(page).getByRole("slider", { name: "Hari" }).fill(String(day));
-      await expect(root).toHaveAttribute("data-day", String(day));
-      await expect(units("A")).toHaveAttribute("data-units", String(ab.proposed.closing.a[day - 1]));
-      await expect(units("B")).toHaveAttribute("data-units", String(ab.proposed.closing.partner[day - 1]));
-    }
-    await lab(page).getByRole("button", { name: "Reset" }).click();
-    await expect(root).toHaveAttribute("data-day", "1");
-    await expect(root).toHaveAttribute("data-schedule", "awal");
-  });
-
-  test("putar 7 hari berhenti di H7 dan bisa dijeda", async ({ page }) => {
-    await open(page);
-    await expect(lab(page).getByRole("slider", { name: "Hari" })).toBeHidden();
-    await openDays(page);
-    const root = lab(page).locator("[data-day]");
-    await lab(page).getByRole("button", { name: "Putar 7 hari" }).click();
-    await expect(root).toHaveAttribute("data-day", "3", { timeout: 5_000 });
-    await lab(page).getByRole("button", { name: "Jeda" }).click();
-    const held = await root.getAttribute("data-day");
-    await page.waitForTimeout(1_100);
-    await expect(root).toHaveAttribute("data-day", held!);
-    await lab(page).getByRole("button", { name: "Putar 7 hari" }).click();
-    await expect(root).toHaveAttribute("data-day", "7", { timeout: 9_000 });
-    await expect(lab(page).getByRole("button", { name: "Putar 7 hari" })).toBeVisible();
-  });
-
-  test("hasil 12 ke 0, 6 ke 0, 4 dari 4 sama dengan fixture, di pembanding", async ({ page }) => {
-    await open(page);
-    expect([totals(ab, "baseline"), totals(ab, "proposed")]).toMatchObject([
-      { shortageA: 12, excessPartner: 6 },
-      { shortageA: 0, excessPartner: 0, safeCount: 4 },
-    ]);
-    const results = lab(page).locator("dl dd");
-    await expect(results).toHaveText(["12 → 0", "6 → 0", "4/4"]);
-    await expect(lab(page).getByText("Simulasi · Data sintetis")).toBeVisible();
-    const rows = lab(page).locator("[role=region] tbody tr");
-    await expect(rows).toHaveCount(4);
-    for (const [i, s] of ab.proposed.scenarios.entries()) {
-      const first = ab.baseline.scenarios[i];
-      await expect(rows.nth(i).locator("td")).toHaveText([
-        String(first.shortageA),
-        String(s.shortageA),
-        String(first.excessPartner),
-        String(s.excessPartner),
-        String(s.shortagePartner),
-        "Aman",
-      ]);
-    }
+    await tour(page).locator("[data-stage-3d]").scrollIntoViewIfNeeded();
+    await expect(scene(page, "#cara-kerja")).toHaveAttribute("data-cartons", /^A:0 B:\d+/, { timeout: 20_000 });
   });
 });
 
-test.describe("V07-V11 persetujuan", () => {
-  test("V07 baru Toko A yang setuju: distributor tidak bisa mengesahkan, jadwal tetap", async ({ page }) => {
-    await open(page);
-    await approvedByA(page);
-    await expect(status(page)).toHaveText("Menunggu toko");
-    await expect(demo(page).getByRole("button", { name: "Distributor: sahkan pertukaran" })).toBeDisabled();
-    await expect(calendar(page, "Jadwal resmi di simulasi")).toContainText("H6");
-    await expect(demo(page).getByText("Kendaraan belum berangkat")).toBeVisible();
-  });
-
-  test("V08-V10 kebutuhan B naik, A-C diuji ulang, dua persetujuan baru, lalu disahkan", async ({ page }) => {
-    const errors = await open(page);
-    await approvedByA(page);
-    await press(page, "Kebutuhan Toko B naik");
-    await expect(status(page)).toHaveText("Tidak berlaku");
-    await expect(demo(page).getByText("2 dari 4", { exact: false })).toBeVisible();
-    await expect(demo(page).getByText("Persetujuan batal")).toBeVisible();
-    await expect(demo(page).getByRole("button", { name: /sahkan/ })).toHaveCount(0);
-    await expect(agent(page).getByText("A–B FRAGILE, aman 2/4", { exact: false })).toBeVisible();
-
-    await press(page, "Lihat hasil analisis ulang");
-    await expect(status(page)).toHaveText("Draf");
-    await expect(agent(page).getByText("A–C, belum berlaku", { exact: false })).toBeVisible();
-    await expect(demo(page).getByText("Setuju", { exact: true })).toHaveCount(0);
-
-    await press(page, "Distributor: terbitkan usulan");
-    await press(page, "Toko A: setuju");
-    await expect(demo(page).getByRole("button", { name: "Distributor: sahkan pertukaran" })).toBeDisabled();
-    await press(page, "Toko C: setuju");
-    await expect(demo(page).getByText("Kendaraan belum berangkat")).toBeVisible();
-    const parked = await van(page);
-
-    await press(page, "Distributor: sahkan pertukaran");
-    await expect(status(page)).toHaveText("Disahkan");
-    await expect(demo(page).getByText("Pertukaran A dan C tercatat dalam simulasi", { exact: false })).toContainText(
-      "tetap 20 unit",
-    );
-    await expect(demo(page).getByText("Toko B tetap pada jadwal awal", { exact: false })).toBeVisible();
-    await expect(demo(page).getByText("giliran H2 sampai di Toko A", { exact: false })).toBeVisible({ timeout: 10_000 });
-    expect(await scene(page, "#coba").getAttribute("data-van")).not.toBe(parked);
-    const days = await calendar(page, "Jadwal resmi di simulasi").locator("b, strong, [data-day]").allTextContents();
-    expect(days.join(" ")).toMatch(/H2.*H2.*H6/);
-    expect(errors).toEqual([]);
-  });
-
-  test("mengesahkan tanpa menggulir dulu tetap menampilkan adegan dan hasilnya", async ({ page }) => {
-    await open(page);
-    await approvedByA(page);
-    await press(page, "Toko B: setuju");
-    await press(page, "Distributor: sahkan pertukaran");
-    await expect(demo(page).locator("[data-stage-3d]")).toBeInViewport({ ratio: 0.9 });
-    await expect(demo(page).getByText("giliran H2 sampai di Toko A", { exact: false })).toBeVisible({ timeout: 20_000 });
-    await expect(calendar(page, "Jadwal resmi di simulasi")).toContainText("H6");
-  });
-
-  test("V11 menolak sebelum disahkan: tidak ada yang berubah, lalu reset", async ({ page }) => {
-    await open(page);
-    await press(page, "Distributor: cari jadwal aman");
-    await press(page, "Distributor: terbitkan usulan");
-    const parked = await van(page);
-    await press(page, "Toko B: tolak");
-    await expect(status(page)).toHaveText("Ditolak");
-    await expect(demo(page).getByText("Toko B menolak", { exact: false })).toBeVisible();
-    await expect(demo(page).getByRole("button", { name: /sahkan|setuju/ })).toHaveCount(0);
-    await page.waitForTimeout(600);
-    expect(await scene(page, "#coba").getAttribute("data-van")).toBe(parked);
-    await press(page, "Ulangi dari awal");
-    await expect(status(page)).toHaveText("Belum ada usulan");
-    await expect(demo(page).getByRole("button", { name: "Distributor: cari jadwal aman" })).toBeVisible();
-  });
+test("ruang kerja: gambar layar kedua akun termuat dan peran dijelaskan terpisah", async ({ page }) => {
+  await open(page);
+  const spaces = page.locator("#ruang-kerja li");
+  await expect(spaces.getByRole("heading")).toHaveText(["Akun admin gudang", "Akun toko"]);
+  for (const picture of await spaces.getByRole("img").all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
 });
 
 test.describe("V13 papan ketik, gerak dikurangi, dan layar kecil", () => {
-  test("alur persetujuan selesai hanya dengan papan ketik, fokus tidak hilang", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page);
-    await demo(page).getByRole("button", { name: "Distributor: cari jadwal aman" }).focus();
-    for (const next of ["Distributor: terbitkan usulan", "Toko A: setuju", "Toko B: setuju", "Distributor: sahkan pertukaran", ""]) {
-      await page.keyboard.press("Enter");
-      await expect.poll(() => page.evaluate(() => document.activeElement?.closest("#coba") !== null)).toBe(true);
-      for (let i = 0; next && i < 8; i++) {
-        await page.keyboard.press("Tab");
-        if ((await page.evaluate(() => document.activeElement?.textContent)) === next) break;
-      }
-      if (next) await expect(demo(page).getByRole("button", { name: next })).toBeFocused();
-    }
-    await expect(status(page)).toHaveText("Disahkan");
-    await expect(demo(page).getByText("giliran H2 sampai di Toko A", { exact: false })).toBeVisible({ timeout: 5_000 });
-  });
-
   test("gerak dikurangi: semua isi tur terjangkau", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
-    await tour(page).getByRole("button", { name: "Berikutnya" }).click();
-    await expect(tour(page).locator("[data-active='true'] h3")).toHaveText("Cari alternatif");
-    await tour(page).getByRole("button", { name: "Bab 1: Deteksi" }).click();
-    await expect(tour(page).getByText("Tiba", { exact: true })).toBeVisible();
+    await tour(page).getByRole("button", { name: "Bab 2: Cari pasangan" }).click();
+    await expect(tour(page).locator("[data-active='true'] h3")).toHaveText("Cari pasangan");
+    await tour(page).getByRole("button", { name: "Bab 1: Masalah" }).click();
+    await expect(tour(page).getByRole("group", { name: "Stok akhir hari Toko A" })).toBeVisible();
   });
 
   for (const [width, height] of [[1440, 900], [1366, 768], [768, 1024], [390, 844], [320, 640]] as const)
     test(`${width}x${height}: tanpa gulir mendatar, target sentuh cukup besar`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page);
-      await approvedByA(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       const small = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>("main button, header a, footer a, main a, summary")]
@@ -286,48 +133,37 @@ test.describe("V13 papan ketik, gerak dikurangi, dan layar kecil", () => {
   test.describe("ponsel", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test("menu, bab tur, tab grafik, dan persetujuan jalan tanpa 3D", async ({ page }) => {
+    test("menu dan bab tur jalan tanpa 3D", async ({ page }) => {
       await open(page);
       await page.getByText("Menu", { exact: true }).tap();
       await page.getByRole("navigation", { name: "Navigasi ponsel" }).getByRole("link", { name: "Cara kerja" }).tap();
       await expect(page.locator("header details")).not.toHaveAttribute("open", "");
-      await tour(page).getByRole("button", { name: "Berikutnya" }).tap();
-      await expect(tour(page).getByRole("heading", { name: "Cari alternatif" })).toBeVisible();
-      await expect(tour(page).getByRole("heading", { name: "Deteksi" })).toBeHidden();
-      await openDays(page);
-      await lab(page).getByRole("group", { name: "Grafik toko" }).getByRole("button", { name: "Toko B" }).tap();
-      await expect(lab(page).getByText("Stok Toko B, akhir hari")).toBeVisible();
-      await expect(lab(page).getByText("Stok Toko A, akhir hari")).toBeHidden();
-      await approvedByA(page);
-      await press(page, "Toko B: setuju");
-      await press(page, "Distributor: sahkan pertukaran");
-      await expect(demo(page).getByText("giliran H2 sampai di Toko A", { exact: false })).toBeVisible({ timeout: 10_000 });
+      await tour(page).getByRole("button", { name: "Bab 2: Cari pasangan" }).tap();
+      await expect(tour(page).locator("[data-active='true'] h3")).toHaveText("Cari pasangan");
+      await expect(tour(page).getByText("Rak Toko A kosong pada akhir", { exact: false })).toBeHidden();
       await expect(page.locator("canvas")).toHaveCount(0);
     });
   });
 });
 
-for (const [width, height] of [[1440, 900], [390, 844]] as const)
-  test(`Coba demo di hero langsung ke tombol pertama yang bisa ditekan, ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await open(page);
-    const hero = page.locator("section[aria-labelledby=judul]");
-    await expect(hero.getByRole("link", { name: "Masuk ke aplikasi" })).toHaveAttribute("href", "/login");
-    await hero.getByRole("link", { name: "Coba demo" }).click();
-    const first = demo(page).getByRole("button", { name: "Distributor: cari jadwal aman" });
-    await expect(first).toBeInViewport({ ratio: 1 });
-    await expect(agent(page).getByText("Belum dijalankan")).toHaveCount(5);
-    await first.click();
-    await expect(agent(page).getByText("A–B, belum berlaku", { exact: false })).toBeVisible();
-    await expect(agent(page).getByText("Simulasi lokal, bukan panggilan model")).toBeVisible();
-  });
+test("tombol Masuk di header, hero, dan penutup membuka halaman masuk", async ({ page }) => {
+  await open(page);
+  for (const place of [
+    page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }),
+    page.locator("section[aria-labelledby=judul]").getByRole("link", { name: "Masuk ke aplikasi" }),
+    page.locator("section[aria-labelledby=judul-penutup]").getByRole("link", { name: "Masuk ke aplikasi" }),
+  ])
+    await expect(place).toHaveAttribute("href", "/login");
+  await page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }).click();
+  await expect(page.getByLabel("Nama pengguna")).toBeVisible();
+});
 
 test("header menandai bagian aktif dan warnanya mengikuti bagian", async ({ page }) => {
   await open(page);
   const nav = page.getByRole("navigation", { name: "Navigasi utama" });
   const header = page.locator("header[data-tone]");
   await expect(header).toHaveAttribute("data-tone", "dark");
-  for (const name of ["Simulasi", "Cara kerja", "Tantangan"]) {
+  for (const name of ["Ruang kerja", "Cara kerja"]) {
     await nav.getByRole("link", { name }).click();
     await expect(nav.locator("[aria-current]")).toHaveText(name);
     await expect(header).toHaveAttribute("data-tone", "light");
@@ -342,10 +178,7 @@ test("V15 semua tautan punya tujuan; tidak ada panggilan API, model, atau pihak 
       foreign.push(`${request.method()} ${request.url()}`);
   });
   const errors = await open(page);
-  await approvedByA(page);
-  await press(page, "Kebutuhan Toko B naik");
-  await press(page, "Lihat hasil analisis ulang");
-  for (const id of ["#masalah", "#cara-kerja", "#simulasi", "#kendali-ai", "#coba"]) {
+  for (const id of ["#cara-kerja", "#ruang-kerja"]) {
     await page.locator(id).scrollIntoViewIfNeeded();
     await page.waitForTimeout(400);
     expect(await page.locator("canvas").count()).toBeLessThanOrEqual(1);
@@ -357,12 +190,11 @@ test("V15 semua tautan punya tujuan; tidak ada panggilan API, model, atau pihak 
   );
   expect([...new Set(dead)]).toEqual(["/login"]); // satu-satunya tautan ke dalam aplikasi
   expect((await page.request.get("/login")).status()).toBe(200);
-  // tujuh pembuat model 3D dan lisensinya wajib disebut (CC BY 4.0)
-  const credits = await page.locator("footer p a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
-  expect(credits.filter((href) => href.startsWith("https://sketchfab.com/3d-models/"))).toHaveLength(7);
-  expect(credits.filter((href) => !href.startsWith("https://sketchfab.com/"))).toEqual([
-    "https://creativecommons.org/licenses/by/4.0/",
-  ]);
+  // halaman tidak memuat daftar kredit; tujuh pembuat model 3D dan lisensinya tetap wajib disebut di README (CC BY 4.0)
+  await expect(page.getByText("Kredit gambar")).toHaveCount(0);
+  const readme = readFileSync("../../README.md", "utf8");
+  expect(readme.match(/https:\/\/sketchfab\.com\/3d-models\//g)).toHaveLength(7);
+  expect(readme).toContain("https://creativecommons.org/licenses/by/4.0/");
   expect(foreign).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -370,7 +202,7 @@ test("V15 semua tautan punya tujuan; tidak ada panggilan API, model, atau pihak 
 test("V16 halaman menyebut data sintetis dan tidak menjanjikan hal yang belum ada", async ({ page }) => {
   await open(page);
   const text = await page.locator("body").innerText();
-  expect(text.match(/sintetis/gi)!.length).toBeGreaterThanOrEqual(4);
-  expect(text).toContain("data sintetis dan tidak mengubah jadwal di aplikasi");
+  expect(text.match(/sintetis/gi)!.length).toBeGreaterThanOrEqual(2);
+  expect(text).toContain("Prototipe GDGoC IPB Tech League 2026 dengan data sintetis.");
   expect(text).not.toMatch(/\d+\s?%|real[- ]?time|terbukti|pelanggan kami|dipercaya|testimoni|dijamin|TukarGiliran/i);
 });

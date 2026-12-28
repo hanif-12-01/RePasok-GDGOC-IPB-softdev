@@ -8,10 +8,8 @@ import { MobileMenu } from "./MobileMenu";
 import styles from "./hero.module.css";
 
 export const NAV = [
-  { href: "#masalah", label: "Tantangan" },
   { href: "#cara-kerja", label: "Cara kerja" },
-  { href: "#simulasi", label: "Simulasi" },
-  { href: "/login", label: "Masuk" },
+  { href: "#ruang-kerja", label: "Ruang kerja" },
 ];
 
 /** Header menempel; warnanya mengikuti bagian di bawahnya dan tautan bagian aktif ditandai. */
@@ -47,8 +45,8 @@ export function SiteHeader() {
           ))}
         </nav>
         <MobileMenu items={NAV} current={here.id} />
-        <a href="#coba" className={styles.cta} aria-current={here.id === "coba" ? "location" : undefined}>
-          Coba demo
+        <a href="/login" className={styles.cta}>
+          Masuk
         </a>
       </div>
     </header>

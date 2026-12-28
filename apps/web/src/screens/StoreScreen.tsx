@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNotice, SuccessNotice, Warning } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -30,6 +30,8 @@ function StoreCondition() {
   const orders = useResource<ItemList<Order>>("/orders");
   const [form, setForm] = useState(EMPTY_FORM);
   const [formProblem, setFormProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const available = useRef<HTMLInputElement>(null);
 
   async function reloadAll() {
     const results = await Promise.all([stocks.reload(), orders.reload()]);
@@ -56,6 +58,13 @@ function StoreCondition() {
       ? [{ orderId: order.id, sku: order.sku, orderUnit: order.unit, stockUnit: stock.unit }]
       : [];
   });
+
+  // Formulir terbuka sendiri selama belum ada stok yang tercatat.
+  const showForm = editing || (stocks.data !== null && (stockItems.length === 0 || missingSkus.length > 0));
+
+  useEffect(() => {
+    if (editing) available.current?.focus();
+  }, [editing]);
 
   function setField(name: keyof typeof EMPTY_FORM, value: string) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -91,7 +100,9 @@ function StoreCondition() {
         `stok ${sku} tersimpan. Usulan yang memakai data lama tidak berlaku lagi.`
       )
       .then((ok) => {
-        if (ok) setForm(EMPTY_FORM);
+        if (!ok) return;
+        setForm(EMPTY_FORM);
+        setEditing(false);
       });
   }
 
@@ -110,9 +121,10 @@ function StoreCondition() {
   }
 
   return (
-    <>
+    <div className="store-grid">
       <section className="card" aria-labelledby="judul-stok">
         <h2 id="judul-stok">Stok saat ini</h2>
+        <SuccessNotice message={save.notice} />
         <ErrorNotice error={stocks.error} onRetry={() => void stocks.reload()} />
         {stocks.loading && !stocks.data && <p role="status">Memuat stok…</p>}
         {stocks.data && stockItems.length === 0 && (
@@ -137,28 +149,33 @@ function StoreCondition() {
                 tone={isStale(stock) ? "wait" : "ok"}
               />
               </div>
+              <p className="stock-now">
+                <b>{stock.available}</b> {stock.unit}
+                <span>
+                  {stock.daily_demand > 0
+                    ? `Cukup untuk ${Math.floor(stock.available / stock.daily_demand)} hari tanpa kiriman`
+                    : "Belum ada pemakaian harian"}
+                </span>
+              </p>
+              <div className="shelf" aria-hidden="true">
+                <i style={{ width: `${Math.min(100, Math.round((stock.available / stock.capacity) * 100))}%` }} />
+              </div>
               <dl className="facts">
                 <div>
-                <dt>Tersedia</dt>
-                <dd>
-                  {stock.available} {stock.unit}
-                </dd>
+                  <dt>Batas rak</dt>
+                  <dd>
+                    {stock.capacity} {stock.unit}
+                  </dd>
                 </div>
                 <div>
-                <dt>Batas rak</dt>
-                <dd>
-                  {stock.capacity} {stock.unit}
-                </dd>
+                  <dt>Terpakai per hari</dt>
+                  <dd>
+                    {stock.daily_demand} {stock.unit}
+                  </dd>
                 </div>
                 <div>
-                <dt>Kebutuhan harian</dt>
-                <dd>
-                  {stock.daily_demand} {stock.unit}
-                </dd>
-                </div>
-                <div>
-                <dt>Dicatat</dt>
-                <dd>{formatDateTime(stock.measured_at)}</dd>
+                  <dt>Dicatat</dt>
+                  <dd>{formatDateTime(stock.measured_at)}</dd>
                 </div>
               </dl>
               {isStale(stock) && (
@@ -172,6 +189,7 @@ function StoreCondition() {
               )}
               <button
                 type="button"
+                className="primary"
                 onClick={() => {
                   setForm({
                     sku: stock.sku,
@@ -181,7 +199,8 @@ function StoreCondition() {
                     available: "",
                     measured_at: "",
                   });
-                  document.getElementById("stok-tersedia")?.focus();
+                  setEditing(true);
+                  available.current?.focus();
                 }}
               >
                 Perbarui {stock.sku}
@@ -191,14 +210,10 @@ function StoreCondition() {
         </ul>
       </section>
 
-      <form className="card" onSubmit={handleSubmit} aria-labelledby="judul-form-stok">
+      <form className="card stock-form" onSubmit={handleSubmit} aria-labelledby="judul-form-stok" hidden={!showForm}>
         <h2 id="judul-form-stok">Catat stok</h2>
-        <p className="muted">
-          Menyimpan stok tidak langsung mengubah jadwal. Data baru dipakai analisis berikutnya, dan
-          usulan yang dibuat dari data lama menjadi tidak berlaku.
-        </p>
+        <p className="muted">Jadwal tidak langsung berubah. Usulan yang memakai data lama menjadi tidak berlaku.</p>
         <ErrorNotice error={save.error} mutation />
-        <SuccessNotice message={save.notice} />
         {formProblem && (
           <p className="notice" data-tone="bad" role="alert">
             {formProblem}
@@ -227,7 +242,7 @@ function StoreCondition() {
         <label className="field">
           <span>Stok tersedia</span>
           <input
-            id="stok-tersedia"
+            ref={available}
             type="number"
             inputMode="numeric"
             min={0}
@@ -280,6 +295,11 @@ function StoreCondition() {
           <button type="submit" className="primary" disabled={save.busy !== null}>
             {save.busy ? "Menyimpan…" : "Simpan stok"}
           </button>
+          {editing && (
+            <button type="button" className="link-button" onClick={() => setEditing(false)}>
+              Batal
+            </button>
+          )}
         </div>
         <datalist id="daftar-sku">
           {knownSkus.map((sku) => (
@@ -293,8 +313,8 @@ function StoreCondition() {
         </datalist>
       </form>
 
-      <section className="card" aria-labelledby="judul-pesanan">
-        <h2 id="judul-pesanan">Pesanan dan kesediaan tukar jadwal</h2>
+      <section className="card store-orders" aria-labelledby="judul-pesanan">
+        <h2 id="judul-pesanan">Kiriman yang akan datang</h2>
         <ErrorNotice error={orders.error} onRetry={() => void orders.reload()} />
         <ErrorNotice error={optIn.error} mutation />
         <SuccessNotice message={optIn.notice} />
@@ -351,7 +371,7 @@ function StoreCondition() {
           })}
         </ul>
       </section>
-    </>
+    </div>
   );
 }
 

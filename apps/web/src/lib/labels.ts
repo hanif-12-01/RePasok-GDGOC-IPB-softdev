@@ -123,7 +123,7 @@ const REASON_TEXT: Record<string, string> = {
   HAS_OPEN_PROPOSAL: "Sudah ada usulan yang masih terbuka.",
   NO_ORDER_ACTIONABLE: "Tidak ada jadwal terancam yang bisa diubah.",
   CANCELLED_BY_USER: "Dihentikan oleh Anda.",
-  SUBTASKS_REQUIRED: "Daftar tugas tidak boleh kosong.",
+  NO_MATCHING_ORDER: "Toko yang Anda sebut tidak terancam atau jadwalnya tidak bisa diubah.",
   UNKNOWN_ORDER_REF: "Pesanan tidak dikenal.",
   NOT_QUEUEABLE: "Pesanan itu tidak bisa dijadikan tugas.",
   TOO_MANY_SUBTASKS: "Tugas melebihi batas per perintah.",

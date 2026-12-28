@@ -22,7 +22,7 @@ const ZOOM = { min: 0.9, max: 1.25 }; // batas zoom yang dipilih pengguna
 const TRIP_MS = 2600;
 const SHOPS = ["A", "B", "C"] as const;
 const WHEEL_RADIUS = 0.3;
-const LIME = 0xb8ed90;
+const LIME = 0xc8f07c;
 const AMBER = 0xf5ba70;
 
 type Props = {

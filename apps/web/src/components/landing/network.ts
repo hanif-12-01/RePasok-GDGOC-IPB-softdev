@@ -1,4 +1,4 @@
-// Data panggung 3D yang dipakai hero, tantangan, tur, dan demo. Semua angka berasal dari fixture simulator. Tanpa impor three.js.
+// Data panggung 3D yang dipakai hero, tantangan, dan tur. Semua angka berasal dari fixture simulator. Tanpa impor three.js.
 import { SCENARIOS, totals } from "@/lib/landing";
 
 export type NodeId = "warehouse" | "A" | "B" | "C";

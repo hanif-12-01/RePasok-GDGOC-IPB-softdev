@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddOrderForms } from "@/components/AddOrderForms";
@@ -8,21 +9,30 @@ import { ErrorNotice } from "@/components/Notice";
 import { OrderPanel, orderState } from "@/components/OrderPanel";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StoreMark } from "@/components/StoreMark";
+import { WeekHead, WeekLane } from "@/components/WeekLane";
 import { apiMutate } from "@/lib/api-client";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDate, formatDateTime, formatStore } from "@/lib/format";
+import { formatDateTime, formatStore } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
-import { ORDER_STATUS_LABELS } from "@/lib/labels";
+import { ORDER_STATUS_LABELS, RISK_TEXT } from "@/lib/labels";
 import type {
+  BatchOrderFlag,
+  DistributorImpact,
   ItemList,
   Order,
+  OrderRisks,
   OrderStatus,
   ProposalListItem,
   SlotListItem,
   StoreItem,
 } from "@/lib/types";
+import { addDays, today } from "@/lib/week";
 
 type Tab = "action" | "all";
+
+/** Toko yang terancam tampil lebih dulu; sisanya tetap menurut urutan server. */
+const RISK_ORDER: Partial<Record<BatchOrderFlag["risk"], number>> = { AT_RISK: 0, AT_RISK_IF_LATE: 1 };
 
 const FILTERS = [
   { value: "all", label: "Semua status" },
@@ -34,47 +44,35 @@ const FILTERS = [
 
 type Filter = (typeof FILTERS)[number]["value"];
 
-function ArrivalCalendar({ orders, onSelect }: { orders: Order[]; onSelect: (id: string) => void }) {
-  const dates = [...new Set(orders.map((o) => o.slot.eta_date))].sort();
-  const stores = [...new Set(orders.map((o) => o.store_id))].sort();
+/** Usulan yang giliran distributor untuk bertindak: mengirim draf atau mengesahkan. */
+function Todo({ items }: { items: ProposalListItem[] }) {
+  if (items.length === 0) return null;
   return (
-    <div className="card calendar" role="region" aria-label="Kalender kedatangan" tabIndex={0}>
-      <table>
-        <caption className="sr-only">Tanggal tiba tiap toko</caption>
-        <thead>
-          <tr>
-            <th scope="col">Toko</th>
-            {dates.map((date) => (
-              <th key={date} scope="col">
-                {formatDate(date)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {stores.map((store) => (
-            <tr key={store}>
-              <th scope="row">{formatStore(store)}</th>
-              {dates.map((date) => (
-                <td key={date}>
-                  {orders
-                    .filter((o) => o.store_id === store && o.slot.eta_date === date)
-                    .map((o) => (
-                      <button key={o.id} type="button" className="parcel" onClick={() => onSelect(o.id)}>
-                        {o.id}
-                        <span className="sr-only">
-                          {" "}
-                          · {formatStore(store)} · {formatDate(date)}
-                        </span>
-                      </button>
-                    ))}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="todo" aria-labelledby="judul-giliran">
+      <h2 id="judul-giliran">Giliran Anda</h2>
+      <ul>
+        {items.map((item) => {
+          const [one, two] = (item.my_impact as DistributorImpact).orders;
+          const ready = item.state === "READY";
+          return (
+            <li key={item.proposal_id}>
+              <Link href={`/${ready ? "pengesahan" : "usulan"}/${encodeURIComponent(item.proposal_id)}`}>
+                <span className="todo-pair" aria-hidden="true">
+                  <StoreMark storeId={one.store_id} />
+                  <StoreMark storeId={two.store_id} />
+                </span>
+                <span>
+                  <strong>
+                    {formatStore(one.store_id)} tukar dengan {formatStore(two.store_id)}
+                  </strong>
+                  <small>{ready ? "Kedua toko setuju, tinggal disahkan" : "Draf siap diperiksa"}</small>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -84,11 +82,11 @@ function Queue() {
   const slots = useResource<ItemList<SlotListItem>>("/slots");
   const stores = useResource<ItemList<StoreItem>>("/stores");
   const proposals = useResource<ItemList<ProposalListItem>>("/proposals");
+  const risks = useResource<OrderRisks>("/orders/risks");
   const [selected, setSelected] = useState<string | null>(null);
-  const [chosenTab, setChosenTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [calendar, setCalendar] = useState(false);
   const [adding, setAdding] = useState(false);
   const [instructions, setInstructions] = useState<Record<string, string>>({});
   const rows = useRef(new Map<string, HTMLButtonElement>());
@@ -101,6 +99,7 @@ function Queue() {
       slots.reload(),
       stores.reload(),
       proposals.reload(),
+      risks.reload(),
     ]);
     return results.every(Boolean);
   }
@@ -113,33 +112,44 @@ function Queue() {
     lastSelected.current = selected;
   }, [selected]);
 
+  const start = today();
+  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
   const items = orders.data?.items ?? [];
   const storeIds = stores.data?.items.map((s) => s.store_id) ?? [];
+  const openItems =
+    proposals.data?.items.filter(({ state }) => state === "DRAFT" || state === "PENDING" || state === "READY") ?? [];
   const openProposal = (orderId: string) =>
-    proposals.data?.items.find(
-      ({ state, my_impact }) =>
-        (state === "DRAFT" || state === "PENDING" || state === "READY") &&
-        "orders" in my_impact &&
-        my_impact.orders.some((row) => row.order_id === orderId)
+    openItems.find(
+      ({ my_impact }) => "orders" in my_impact && my_impact.orders.some((row) => row.order_id === orderId)
     );
-  // Tindakan distributor: mengirim draf atau mengesahkan usulan yang sudah disetujui.
+  const proposedDate = (orderId: string) => {
+    const impact = openProposal(orderId)?.my_impact;
+    return impact && "orders" in impact
+      ? impact.orders.find((row) => row.order_id === orderId)?.proposed_eta_date
+      : undefined;
+  };
+  const riskOf = (orderId: string): BatchOrderFlag["risk"] | undefined =>
+    risks.data?.items.find((flag) => flag.order_id === orderId)?.risk;
+
+  const turn = openItems.filter(({ state }) => state === "DRAFT" || state === "READY");
   const needsAction = items.filter((order) => {
     const state = openProposal(order.id)?.state;
     return state === "DRAFT" || state === "READY";
   });
-  const tab: Tab = chosenTab ?? (needsAction.length > 0 ? "action" : "all");
   const search = query.trim().toLowerCase();
-  const visible = (tab === "action" ? needsAction : items).filter(
-    (order) =>
-      (filter === "all" || orderState(order, openProposal(order.id)).key === filter) &&
-      (!search ||
-        [order.id, order.sku, order.store_id, formatStore(order.store_id)].some((value) =>
-          value.toLowerCase().includes(search)
-        ))
-  );
+  const rank = (order: Order) => RISK_ORDER[riskOf(order.id) ?? "SAFE"] ?? 2;
+  const visible = (tab === "action" ? needsAction : items)
+    .filter(
+      (order) =>
+        (filter === "all" || orderState(order, openProposal(order.id)).key === filter) &&
+        (!search ||
+          [order.id, order.sku, order.store_id, formatStore(order.store_id)].some((value) =>
+            value.toLowerCase().includes(search)
+          ))
+    )
+    .sort((a, b) => rank(a) - rank(b));
   const current = items.find((order) => order.id === selected) ?? null;
   const loading = orders.loading || slots.loading || stores.loading;
-  // Tab bawaan bergantung pada daftar usulan, jadi daftar ditampilkan setelah keduanya ada.
   const ready = orders.data !== null && (proposals.data !== null || proposals.error !== null);
 
   function saveStatus(order: Order, status: OrderStatus) {
@@ -168,156 +178,150 @@ function Queue() {
 
   return (
     <>
-      <p className="muted">
-        Pilih pesanan untuk melihat rincian, mencari jadwal aman, atau menindaklanjuti usulan.
-      </p>
-      <CommandCard />
-      <div className="toolbar">
-        <div className="segmented" role="group" aria-label="Tampilan daftar">
-          <button type="button" aria-pressed={tab === "action"} onClick={() => setChosenTab("action")}>
-            Perlu tindakan ({needsAction.length})
-          </button>
-          <button type="button" aria-pressed={tab === "all"} onClick={() => setChosenTab("all")}>
-            Semua pesanan ({items.length})
-          </button>
-        </div>
-        <div className="actions">
-          <button type="button" onClick={() => void reloadAll()} disabled={loading}>
-            {loading ? "Memuat…" : "Muat ulang"}
-          </button>
-          <button type="button" aria-pressed={calendar} onClick={() => setCalendar((on) => !on)}>
-            {calendar ? "Tutup kalender" : "Lihat kalender"}
-          </button>
-          <button
-            type="button"
-            aria-expanded={adding}
-            aria-controls="tambah-pesanan"
-            onClick={() => setAdding((on) => !on)}
-          >
-            Tambah pesanan
-          </button>
-        </div>
-        <input
-          type="search"
-          className="search"
-          aria-label="Cari ID pesanan, toko, atau produk"
-          placeholder="Cari ID / toko"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <label>
-          <span className="sr-only">Saring status</span>
-          <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-            {FILTERS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <CommandCard risks={risks.data?.items ?? null} />
+      <ErrorNotice error={risks.error} onRetry={() => void risks.reload()} />
+      <Todo items={turn} />
 
-      <section id="tambah-pesanan" className="card" hidden={!adding} aria-label="Tambah slot dan pesanan">
-        <AddOrderForms slots={slots} stores={stores} orders={items} reloadAll={reloadAll} />
-      </section>
-
-      <ErrorNotice error={orders.error} onRetry={() => void orders.reload()} />
-      <ErrorNotice error={proposals.error} onRetry={() => void proposals.reload()} />
-      {!current && <ErrorNotice error={rowAction.error} mutation />}
-
-      {calendar && items.length > 0 && <ArrivalCalendar orders={items} onSelect={setSelected} />}
-
-      {!ready && !orders.error && <p role="status">Memuat pesanan…</p>}
-      {ready && (
-        <div className="split" data-open={current !== null}>
-          <section className="card orders" aria-label="Daftar pesanan">
-            <div className="list-head" aria-hidden="true">
-              <span>Pesanan</span>
-              <span>Tiba</span>
-              <span>Batas ubah</span>
-              <span>Status</span>
+      <section aria-labelledby="judul-papan">
+        <div className="toolbar">
+          <h2 id="judul-papan">Kiriman tujuh hari ke depan</h2>
+          <div className="actions">
+            <button type="button" className="quiet" onClick={() => void reloadAll()} disabled={loading}>
+              {loading ? "Memuat…" : "Muat ulang"}
+            </button>
+            <button
+              type="button"
+              aria-expanded={adding}
+              aria-controls="tambah-pesanan"
+              onClick={() => setAdding((on) => !on)}
+            >
+              Tambah pesanan
+            </button>
+          </div>
+          <div className="toolbar-filters">
+            <div className="segmented" role="group" aria-label="Tampilan daftar">
+              <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>
+                Semua pesanan ({items.length})
+              </button>
+              <button type="button" aria-pressed={tab === "action"} onClick={() => setTab("action")}>
+                Perlu tindakan ({needsAction.length})
+              </button>
             </div>
-            <ul>
-              {visible.map((order) => {
-                const state = orderState(order, openProposal(order.id));
-                return (
-                  <li key={order.id}>
-                    <button
-                      type="button"
-                      className="row"
-                      aria-current={selected === order.id ? "true" : undefined}
-                      onClick={() => setSelected(order.id)}
-                      ref={(element) => {
-                        if (element) rows.current.set(order.id, element);
-                        else rows.current.delete(order.id);
-                      }}
-                    >
-                      <span>
-                        <strong>
-                          {order.id} · {formatStore(order.store_id)}
-                        </strong>
-                        <small>
-                          {order.qty} {order.unit} · {order.sku}
-                        </small>
-                      </span>
-                      <span>
-                        <span className="cell-label">Tiba </span>
-                        {formatDate(order.slot.eta_date)}
-                      </span>
-                      <span>
-                        <span className="cell-label">Batas ubah </span>
-                        {formatDateTime(order.slot.cutoff_at)}
-                      </span>
-                      <span>
-                        <StatusBadge label={state.label} tone={state.tone} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {visible.length === 0 && (
-              <p className="empty">
-                {items.length === 0
-                  ? "Belum ada pesanan. Tekan Tambah pesanan untuk membuat slot dan pesanan."
-                  : tab === "action" && needsAction.length === 0
-                    ? "Tidak ada usulan yang menunggu tindakan Anda. Buka Semua pesanan untuk mencari jadwal aman."
-                    : "Tidak ada pesanan yang cocok dengan pencarian atau saringan."}
-              </p>
-            )}
-          </section>
-          {current ? (
-            <OrderPanel
-              key={current.id}
-              order={current}
-              proposal={openProposal(current.id)}
-              otherStoreId={storeIds.find((id) => id !== current.store_id)}
-              instruction={instructions[current.id]}
-              onInstruction={(value) =>
-                setInstructions((all) => {
-                  const next = { ...all };
-                  if (value === undefined) delete next[current.id];
-                  else next[current.id] = value;
-                  return next;
-                })
-              }
-              onAnalyze={() => startAnalysis(current)}
-              onSaveStatus={(status) => saveStatus(current, status)}
-              onClose={() => setSelected(null)}
-              action={rowAction}
-              headingRef={panelHeading}
+            <input
+              type="search"
+              className="search"
+              aria-label="Cari ID pesanan, toko, atau produk"
+              placeholder="Cari toko atau pesanan"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
-          ) : (
-            <aside className="card panel">
-              <h2>Rincian pesanan</h2>
-              <p className="muted">
-                Pilih satu pesanan di daftar. Dari sini Anda bisa mencari jadwal aman atau membuka
-                usulannya.
-              </p>
-            </aside>
-          )}
+            <label>
+              <span className="sr-only">Saring status</span>
+              <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+                {FILTERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
-      )}
+
+        <section id="tambah-pesanan" className="card two-forms" hidden={!adding} aria-label="Tambah slot dan pesanan">
+          <AddOrderForms slots={slots} stores={stores} orders={items} reloadAll={reloadAll} />
+        </section>
+
+        <ErrorNotice error={orders.error} onRetry={() => void orders.reload()} />
+        <ErrorNotice error={proposals.error} onRetry={() => void proposals.reload()} />
+        {!current && <ErrorNotice error={rowAction.error} mutation />}
+
+        {!ready && !orders.error && <p role="status">Memuat pesanan…</p>}
+        {ready && (
+          <div className="split" data-open={current !== null}>
+            <section className="board" aria-label="Daftar pesanan">
+              <div className="lane lane-head" aria-hidden="true">
+                <span>Toko</span>
+                <WeekHead days={days} today={start} />
+                <span>Keadaan</span>
+              </div>
+              <ul>
+                {visible.map((order) => {
+                  const state = orderState(order, openProposal(order.id));
+                  const risk = riskOf(order.id);
+                  const flag = risk && risk !== "SAFE" ? RISK_TEXT[risk] : null;
+                  // Yang ditonjolkan: usulan atau kunci lebih dulu, lalu risiko.
+                  const main = state.key !== "open" ? state : (flag ?? { label: "Aman", tone: "ok" as const });
+                  return (
+                    <li key={order.id}>
+                      <button
+                        type="button"
+                        className="lane"
+                        aria-current={selected === order.id ? "true" : undefined}
+                        onClick={() => setSelected(order.id)}
+                        ref={(element) => {
+                          if (element) rows.current.set(order.id, element);
+                          else rows.current.delete(order.id);
+                        }}
+                      >
+                        <span className="lane-who">
+                          <StoreMark storeId={order.store_id} tone={flag?.tone} />
+                          <span>
+                            <strong>
+                              {order.id} · {formatStore(order.store_id)}
+                            </strong>
+                            <small>
+                              {order.qty} {order.unit} · {order.sku}
+                            </small>
+                          </span>
+                        </span>
+                        <WeekLane days={days} from={order.slot.eta_date} to={proposedDate(order.id)} />
+                        <span className="lane-state">
+                          <StatusBadge label={main.label} tone={main.tone} />
+                          <small>
+                            {main === state && flag ? flag.label : `Batas ubah ${formatDateTime(order.slot.cutoff_at)}`}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {visible.length === 0 && (
+                <p className="empty">
+                  {items.length === 0
+                    ? "Belum ada pesanan. Tekan Tambah pesanan untuk membuat slot dan pesanan."
+                    : tab === "action" && needsAction.length === 0
+                      ? "Tidak ada usulan yang menunggu tindakan Anda."
+                      : "Tidak ada pesanan yang cocok dengan pencarian atau saringan."}
+                </p>
+              )}
+            </section>
+            {current && (
+              <OrderPanel
+                key={current.id}
+                order={current}
+                proposal={openProposal(current.id)}
+                otherStoreId={storeIds.find((id) => id !== current.store_id)}
+                instruction={instructions[current.id]}
+                onInstruction={(value) =>
+                  setInstructions((all) => {
+                    const next = { ...all };
+                    if (value === undefined) delete next[current.id];
+                    else next[current.id] = value;
+                    return next;
+                  })
+                }
+                onAnalyze={() => startAnalysis(current)}
+                onSaveStatus={(status) => saveStatus(current, status)}
+                onClose={() => setSelected(null)}
+                action={rowAction}
+                headingRef={panelHeading}
+              />
+            )}
+          </div>
+        )}
+      </section>
     </>
   );
 }
