@@ -70,14 +70,14 @@ export default function LandingPage() {
 
         <section
           id="cara-kerja"
-          className={styles.white}
+          className={styles.demo}
           data-surface="light"
           aria-labelledby="judul-cara"
         >
           <GuidedSupplyTour />
         </section>
 
-        <section id="ruang-kerja" className={`${styles.section} ${styles.screen}`} data-surface="light" aria-labelledby="judul-ruang">
+        <section id="ruang-kerja" className={`${styles.section} ${styles.screen} ${styles.white}`} data-surface="light" aria-labelledby="judul-ruang">
           <div className={styles.wrap}>
             <header className={styles.head}>
               <h2 id="judul-ruang">Satu pintu masuk, dua ruang kerja.</h2>

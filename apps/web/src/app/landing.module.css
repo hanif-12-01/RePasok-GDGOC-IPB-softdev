@@ -114,9 +114,12 @@
   font-size: clamp(28px, 2.9vw, 48px);
 }
 
-/* bagian kedua berlatar putih supaya batas antarbagian terbaca tanpa garis */
+/* bagian ketiga berlatar putih supaya batasnya dengan demo terbaca tanpa garis */
 .white {
   background: #fff;
+}
+
+.demo {
   scroll-margin-top: 73px;
 }
 

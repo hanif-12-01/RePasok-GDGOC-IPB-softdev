@@ -326,3 +326,6 @@ menceritakan alur yang sama.
 - Logikanya di `useStory.ts`, isi tiap adegan di `sceneAt()` pada `GuidedSupplyTour.tsx`; angkanya tetap dari simulator.
 - Bila perangkat meminta gerak dikurangi, tiap proses langsung tampil dengan hasil akhirnya. Tanpa JavaScript semua
   penjelasan beserta isinya terbaca.
+- Di layar lebar (mulai 1100 px) huruf dan kotak angka membesar, stok tampil sebagai batang berskala sama untuk kedua
+  toko, dan ada kartu giliran kirim sebelum dan sesudah ditukar. Latar demo hijau muda bertitik; bagian "Ruang kerja"
+  menjadi putih supaya batasnya terbaca.

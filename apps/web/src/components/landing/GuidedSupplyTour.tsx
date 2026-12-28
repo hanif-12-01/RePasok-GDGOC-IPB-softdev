@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import { DAYS, SCENARIOS, SHOPS, dayState, lateLabel, totals, type Schedule, type ShopKey } from "@/lib/landing";
 import { NetworkStage } from "./NetworkStage";
@@ -16,6 +16,8 @@ const PAIRS = [ab, ac];
 const EMPTY_DAY = SHOPS.A.closing.awal.indexOf(0) + 1; // hari pertama rak A habis
 const DUE = SHOPS.A.arrival.awal;
 const before = totals(ab, "baseline");
+/** Skala batang stok: sama untuk kedua toko supaya bisa dibandingkan. */
+const PEAK = Math.max(...SHOPS.A.closing.awal, ...SHOPS.B.closing.awal);
 const CHECKS = ["Distributor sama", "Barang sama", `Sama-sama ${SCENARIOS.qty} unit`, "Jadwal bisa diubah"];
 const TESTS = ab.proposed.scenarios.length;
 const PEOPLE = [
@@ -166,6 +168,7 @@ function ProblemDetail({ beat }: { beat: number }) {
                 data-due={due}
               >
                 <small>{due ? "tiba" : `H${d}`}</small>
+                <i aria-hidden="true" style={{ "--isi": units / PEAK } as CSSProperties} />
                 <b>{units}</b>
               </span>
             );
@@ -180,28 +183,54 @@ function ProblemDetail({ beat }: { beat: number }) {
   );
 }
 
+/** Giliran kirim kedua toko sebelum dan sesudah ditukar. */
+function Swap({ label, done }: { label: string; done?: boolean }) {
+  return (
+    <div className={`${styles.swap} ${styles.extra}`} data-done={done}>
+      <p>{label}</p>
+      {(["A", "B"] as const).map((shop) => (
+        <p key={shop}>
+          <span>Toko {shop}</span>
+          <b>hari ke-{SHOPS[shop].arrival.usulan}</b>
+          <small>tadinya hari ke-{SHOPS[shop].arrival.awal}</small>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function CandidateDetail({ beat }: { beat: number }) {
   return (
-    <ul className={styles.candidates}>
-      {PAIRS.map((pair, i) => {
-        const checked = Math.min(Math.max(beat - i * CHECKS.length, 0), CHECKS.length);
-        const match = checked === CHECKS.length;
-        return (
-          <li key={pair.partner} data-match={match}>
-            <p>
-              <strong>Toko {pair.partner}</strong>
-              <em>{match ? "Cocok" : checked || i * CHECKS.length === beat ? "Dicek…" : "Menunggu"}</em>
-            </p>
-            {CHECKS.map((check, n) => (
-              <span key={check} data-done={n < checked}>
-                <CheckIcon />
-                {check}
-              </span>
-            ))}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <p className={`${styles.need} ${styles.extra}`}>
+        <span>Toko A menunggu kiriman</span>
+        <b>hari ke-{DUE}</b>
+      </p>
+      <ul className={styles.candidates}>
+        {PAIRS.map((pair, i) => {
+          const checked = Math.min(Math.max(beat - i * CHECKS.length, 0), CHECKS.length);
+          const match = checked === CHECKS.length;
+          return (
+            <li key={pair.partner} data-match={match}>
+              <p>
+                <strong>Toko {pair.partner}</strong>
+                <em>{match ? "Cocok" : checked || i * CHECKS.length === beat ? "Dicek…" : "Menunggu"}</em>
+              </p>
+              <p className={`${styles.slot} ${styles.extra}`}>
+                <small>Kirimannya</small>
+                <b>hari ke-{pair.baseline.arrivalDay.partner}</b>
+              </p>
+              {CHECKS.map((check, n) => (
+                <span key={check} data-done={n < checked}>
+                  <CheckIcon />
+                  {check}
+                </span>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -209,6 +238,7 @@ function TestDetail({ beat }: { beat: number }) {
   const chosen = beat > TESTS;
   return (
     <>
+      <Swap label="Giliran yang diuji" />
       <table className={styles.tests}>
         <thead>
           <tr>
@@ -243,18 +273,22 @@ function TestDetail({ beat }: { beat: number }) {
 }
 
 function SubmitDetail({ beat }: { beat: number }) {
+  const valid = beat > PEOPLE.length;
   return (
-    <ul className={styles.people}>
-      {PEOPLE.map(({ who, wait, done }, i) => (
-        <li key={who} data-done={beat > i + 1}>
-          <strong>{who}</strong>
-          <span>
-            {beat > i + 1 && <CheckIcon />}
-            {beat > i + 1 ? done : wait}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <Swap label={valid ? "Jadwal yang berlaku" : "Jadwal yang diusulkan"} done={valid} />
+      <ul className={styles.people}>
+        {PEOPLE.map(({ who, wait, done }, i) => (
+          <li key={who} data-done={beat > i + 1}>
+            <strong>{who}</strong>
+            <span>
+              {beat > i + 1 && <CheckIcon />}
+              {beat > i + 1 ? done : wait}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -337,6 +371,7 @@ export function GuidedSupplyTour() {
           return (
             <li key={label} data-active={i === step}>
               <div className={styles.step}>
+                <span className={styles.label}>{label}</span>
                 <h3>{title}</h3>
                 <p>{text}</p>
                 <div className={styles.detail}>
