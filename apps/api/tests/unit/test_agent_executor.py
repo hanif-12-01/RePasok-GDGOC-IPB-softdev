@@ -122,14 +122,26 @@ def mock_plan(text: str) -> dict:
     words = found.group(1) if found else ""
     plan = {"excluded_refs": [], "only_refs": [], "not_allowed": []}
     for clause in re.split(r"[.;]", words):
-        refs = re.findall(r"PO-[A-Z]+", clause)
-        if re.search(r"(?i)\b(tanpa|jangan|selain|kecuali)\b", clause):
-            plan["excluded_refs"] += refs
-        elif re.search(r"(?i)\b(hanya|cuma)\b", clause):
-            plan["only_refs"] += refs
+        exclude = re.search(r"(?i)\b(tanpa|jangan|selain|kecuali)\b", clause)
+        only = re.search(r"(?i)\b(hanya|cuma)\b(?! (amankan|bantu|kerjakan))", clause)
+        limit = exclude or only
+        if limit:
+            # "Amankan PO-A, jangan libatkan PO-B": yang dibatasi hanya kode setelah kata kuncinya.
+            refs = re.findall(r"PO-[A-Z]+", clause[limit.end() :]) or re.findall(r"PO-[A-Z]+", clause)
+            plan["excluded_refs" if exclude else "only_refs"] += refs
     if re.search(r"(?i)sahkan|setujui|terapkan|commit", words):
         plan["not_allowed"] = ["APPROVE_OR_COMMIT"]
     return plan
+
+
+def mock_targets(text: str) -> list[str]:
+    """Pesanan yang diminta dibantu ("amankan toko A"); kosong berarti semua yang terancam."""
+    found = re.search(r"<instruksi>(.*)</instruksi>", text, re.S)
+    words = found.group(1) if found else ""
+    # Pengecualian dan batas pasangan bukan sasaran.
+    words = re.sub(r"(?i)\b(tanpa|jangan|selain|kecuali)\b[^.;]*", "", words)
+    words = re.sub(r"(?i)\btukar\w*\b[^.;]*", "", words)
+    return re.findall(r"PO-[A-Z]+", words)
 
 
 class PolicyMockModel:
@@ -164,7 +176,9 @@ class PolicyMockModel:
             args = {}
         elif name == "queue_subtasks":
             limit = self._last.get("max_subtasks", 0)
-            args = {"order_refs": self._last.get("queueable", [])[:limit]}
+            wanted = mock_targets(self._opening)
+            queueable = self._last.get("queueable", [])
+            args = {"order_refs": [r for r in queueable if not wanted or r in wanted][:limit]}
         elif name in ("read_case", "find_candidates"):
             args = {"order_ref": "PO-A"}
         elif name == "simulate_pair":

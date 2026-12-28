@@ -321,7 +321,10 @@ class BatchExecutor:
         assert self._plan is not None and self._queueable is not None
         chosen = list(dict.fromkeys(value.strip().upper() for value in args["order_refs"]))
         if not chosen:
-            return self._error("SUBTASKS_REQUIRED", queueable=list(self._queueable))
+            # Perintah menyebut toko tertentu, tetapi tidak satu pun bisa atau perlu dikerjakan.
+            self.store.finish_batch(self.lease, c.JOB_STATUS_CLOSED, "NO_MATCHING_ORDER")
+            self.outcome = JobOutcome(c.JOB_STATUS_CLOSED, "NO_MATCHING_ORDER")
+            return {"queued": [], "status": c.JOB_STATUS_CLOSED}
         refs = order_refs(data)
         if any(ref not in refs for ref in chosen):
             return self._error("UNKNOWN_ORDER_REF", queueable=list(self._queueable))

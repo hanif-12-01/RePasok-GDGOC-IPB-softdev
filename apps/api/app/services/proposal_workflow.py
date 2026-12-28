@@ -315,13 +315,23 @@ def _eta(case: _Case, schedule: str, order_id: str) -> date:
 
 
 def _projection(case: _Case, schedule: str, order_id: str) -> list[dict[str, Any]]:
-    """Proyeksi toko itu sendiri: tepat waktu dan terlambat satu hari."""
+    """Proyeksi toko itu sendiri: tepat waktu dan terlambat satu hari, dengan stok akhir tiap hari."""
     side = _side(case, order_id)
+    first_day = date.fromisoformat(case.run.metrics["base_date"])
     delay_key = "delay_a_days" if side == "store_a" else "delay_b_days"
     by_delay = {
         scenario[delay_key]: {
             "late_days": scenario[delay_key],
             **{k: scenario[side][k] for k in ("total_shortage", "peak_excess", "ending_stock", "safe")},
+            "days": [
+                {
+                    "date": (first_day + timedelta(days=day["day_index"] - 1)).isoformat(),
+                    "stock": day["closing_stock"],
+                    "shortage": day["shortage"],
+                    "arrivals": day["arrivals"],
+                }
+                for day in scenario[side]["days"]
+            ],
         }
         for scenario in case.run.metrics[schedule]
     }

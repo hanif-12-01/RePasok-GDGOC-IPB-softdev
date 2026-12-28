@@ -154,11 +154,17 @@ def test_each_role_sees_only_its_part(world, people, draft, login):
     assert date.fromisoformat(store_view["proposed_eta_date"]) == today + timedelta(days=1)
     assert [s["late_days"] for s in store_view["projection"]["proposed"]] == [0, 1]
     assert all(s["safe"] for s in store_view["projection"]["proposed"])
+    on_time = store_view["projection"]["baseline"][0]
+    assert len(on_time["days"]) == 7
+    assert sum(day["shortage"] for day in on_time["days"]) == on_time["total_shortage"] == 12
+    assert on_time["days"][-1]["stock"] == on_time["ending_stock"]
+    arrival = next(day["date"] for day in on_time["days"] if day["arrivals"])
+    assert arrival == store_view["current_eta_date"]
     assert "PO-B" not in str(store_view) and "store-b" not in str(store_view)
 
     distributor_view = people["distributor"].get(path).json()["my_impact"]
     assert [o["order_id"] for o in distributor_view["orders"]] == ["PO-A", "PO-B"]
-    for secret in ("projection", "total_shortage", "ending_stock"):
+    for secret in ("projection", "total_shortage", "ending_stock", "days"):
         assert secret not in str(distributor_view)
 
 

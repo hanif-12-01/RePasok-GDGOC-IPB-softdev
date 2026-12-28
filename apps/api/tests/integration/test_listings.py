@@ -1,4 +1,4 @@
-"""`GET /slots` dan `GET /stores` hanya memuat lingkup distributor pemanggil."""
+"""`GET /slots`, `GET /stores`, dan `GET /orders/risks` hanya memuat lingkup distributor pemanggil."""
 
 from __future__ import annotations
 
@@ -43,3 +43,21 @@ def test_stores_list(login):
     }
     assert other.get("/stores").json() == {"items": []}
     assert login("toko_a").get("/stores").status_code == 403
+
+
+def test_order_risks_show_flags_only(login):
+    owner, other = login("distributor"), login("distributor_lain")
+    body = owner.get("/orders/risks").json()
+    assert {item["order_id"]: item["risk"] for item in body["items"]} == {
+        "PO-A": "AT_RISK",
+        "PO-B": "SAFE",
+        "PO-C": "SAFE",
+        "PO-D": "SAFE",
+        "PO-E": "SAFE",
+        "PO-F": "AT_RISK_IF_LATE",
+        "PO-G": "AT_RISK",
+    }
+    # Angka stok tidak pernah sampai ke distributor.
+    assert all(set(i) == {"order_id", "store_id", "risk", "blocker"} for i in body["items"])
+    assert other.get("/orders/risks").json()["items"] == []
+    assert login("toko_a").get("/orders/risks").status_code == 403

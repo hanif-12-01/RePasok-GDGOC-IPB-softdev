@@ -251,6 +251,11 @@ class BatchOrderFlag(BaseModel):
     blocker: str | None = None
 
 
+class OrderRiskResponse(BaseModel):
+    items: list[BatchOrderFlag]
+    checked_at: datetime
+
+
 class BatchTask(BaseModel):
     seq: int
     order_id: str

@@ -126,6 +126,30 @@ def test_partner_limit_from_the_command_applies_to_every_task():
     assert [partner for _, _, partner in tasks(store)[1:]] == [None, None]
 
 
+def test_a_command_for_one_store_makes_one_task():
+    store = batch_store()
+    batch, _ = run_command(store, "tolong amankan toko A karena terancam")
+
+    assert (batch.status, batch.result_code) == (c.JOB_STATUS_COMPLETED, "SUBTASKS_QUEUED")
+    assert tasks(store) == [("a", "COMPLETED", "b")]
+    assert not batch.plan["only_requested"] and batch.plan["excluded_store_ids"] == []
+
+
+def test_named_store_and_excluded_partner_are_kept_apart():
+    store = batch_store()
+    run_command(store, "Amankan Toko A dan G, jangan libatkan Toko B")
+
+    assert tasks(store) == [("a", "COMPLETED", "c"), ("g", "COMPLETED", "d")]
+
+
+def test_a_command_for_a_safe_store_closes_without_tasks():
+    store = batch_store()
+    batch, _ = run_command(store, "Amankan Toko B")
+
+    assert (batch.status, batch.result_code) == (c.JOB_STATUS_CLOSED, "NO_MATCHING_ORDER")
+    assert not store.jobs
+
+
 def test_a_task_waits_for_the_one_before_it():
     store = batch_store()
     store.create_batch("batch-1", COMMAND, NOW_UTC)

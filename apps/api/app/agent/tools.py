@@ -87,7 +87,8 @@ BATCH_TOOLS: tuple[ToolSpec, ...] = (
         required_args=("order_refs",),
         description=(
             "Menyusun daftar tugas, satu per pesanan, urut dari yang dikerjakan lebih dulu. "
-            "order_refs hanya boleh berisi kode pada daftar queueable."
+            "order_refs hanya boleh berisi kode pada daftar queueable; bila perintah menyebut toko "
+            "tertentu, hanya toko itu. Kosong bila tidak ada yang cocok."
         ),
     ),
 )

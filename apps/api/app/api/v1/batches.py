@@ -1,5 +1,7 @@
 """Satu perintah untuk banyak pesanan: `POST /batches`, `GET /batches[/{id}]`, `POST .../cancel`.
 
+`GET /orders/risks` memberi tanda toko yang terancam sebelum ada perintah.
+
 API hanya mengantrekan, membaca, dan menghentikan. Agen koordinator di pekerja yang memecah
 perintah menjadi tugas; tiap tugas menghasilkan draf yang tetap diterbitkan, disetujui, dan
 diterapkan manusia satu per satu.
@@ -11,10 +13,13 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.agent.coordinator import scan
+from app.agent.sql_store import SqlAgentStore
 from app.agent.tools import BATCH_TOOL_NAMES
 from app.api.deps import distributor_read, distributor_write, require_idempotency_key
 from app.api.errors import ApiError, new_trace_id, not_found
 from app.api.v1.analyses import enforce_hourly_limit
+from app.config import get_settings
 from app.db import get_api_session
 from app.models.entities import (
     AgentBatch,
@@ -33,6 +38,7 @@ from app.schemas.contracts import (
     BatchOrderFlag,
     BatchStatusResponse,
     BatchTask,
+    OrderRiskResponse,
     ToolEvent,
 )
 from app.services.analysis_jobs import ACTIVE_STATUSES
@@ -191,6 +197,29 @@ def _create(
     db.flush()
     enforce_hourly_limit(db, actor.distributor_id, now)
     return BatchCreateResponse(batch_id=batch.id, status=batch.status)
+
+
+@router.get(
+    "/orders/risks",
+    response_model=OrderRiskResponse,
+    summary="Tanda risiko tiap pesanan aktif, tanpa angka stok",
+)
+def list_order_risks(
+    actor: SessionActor = Depends(distributor_read),
+    db: Session = Depends(get_api_session),
+):
+    """Hitungan server yang sama dengan `scan_orders`; model tidak dipanggil."""
+    settings = get_settings()
+    store = SqlAgentStore(
+        db.get_bind(),
+        timezone_name=settings.default_timezone,
+        policy_version=settings.policy_version,
+    )
+    now = utc_now()
+    entries = scan(store.load_batch(actor.distributor_id, now), frozenset(), now)
+    return OrderRiskResponse(
+        items=[BatchOrderFlag.model_validate(entry) for entry in entries], checked_at=now
+    )
 
 
 @router.post(
