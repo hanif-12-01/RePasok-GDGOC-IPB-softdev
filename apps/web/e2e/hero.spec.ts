@@ -6,8 +6,33 @@ const hero = (page: Page) => page.locator("section[aria-labelledby=judul]");
 const demo = (page: Page) => page.locator("#cara-kerja");
 const scene = (page: Page) => demo(page).locator("div[data-turn]");
 const pin = (page: Page, name: string) => demo(page).getByRole("button", { name: new RegExp(`^${name}`) });
+/** Klik di titiknya langsung: labelnya ikut bergerak bersama kamera, dan click() bawaan menggulir halaman saat mengulang. */
+async function press(page: Page, name: string) {
+  let box = (await pin(page, name).boundingBox())!;
+  // tunggu labelnya berhenti bergerak
+  await expect.poll(async () => {
+    const before = box;
+    box = (await pin(page, name).boundingBox())!;
+    return Math.abs(box.x - before.x) + Math.abs(box.y - before.y) < 1;
+  }, { intervals: [200] }).toBe(true);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 const info = (page: Page) => demo(page).locator("[aria-live=polite]");
-const chapter = (page: Page, name: string) => demo(page).getByRole("button", { name, exact: true }).click();
+/** Gulirkan halaman ke satu proses: `far` 0 baru masuk, 1 selesai. */
+async function storyTo(page: Page, step: number, far = 0.95) {
+  await page.locator("#cara-kerja ol > li").nth(step).evaluate((item, far) => {
+    const block = item.firstElementChild as HTMLElement;
+    const top = parseFloat(getComputedStyle(block).top) || 73;
+    const span = (item as HTMLElement).offsetHeight - block.offsetHeight || (window.innerHeight - top) * 0.3;
+    window.scrollTo({ top: item.getBoundingClientRect().top + window.scrollY - top + span * far, behavior: "instant" });
+  }, far);
+}
+const STEPS = ["Masalah", "Cari pasangan", "Uji rencana", "Ajukan"];
+async function chapter(page: Page, name: string) {
+  const step = STEPS.indexOf(name);
+  await storyTo(page, step);
+  await expect(demo(page).locator("[data-step]")).toHaveAttribute("data-step", String(step));
+}
 const stage = (page: Page) => demo(page).locator("[data-stage]");
 
 /** Buka halaman dan catat semua galat di konsol. */
@@ -59,14 +84,14 @@ test.describe("V02 model 3D di demo bisa dijelajahi", () => {
     const errors = await open(page);
     await ready(page);
     await expect(info(page)).toBeEmpty();
-    await chapter(page, "Bab 2: Cari pasangan");
+    await chapter(page, "Cari pasangan");
     for (const [name, text] of [
       ["Gudang", "Memasok Toko A, B, dan C"],
       ["Toko B", "30 dari 40 unit"],
       ["Toko C", "28 dari 40 unit"],
       ["Toko A", "12 dari 30 unit"],
     ]) {
-      await pin(page, name).click();
+      await press(page, name);
       await expect(pin(page, name)).toHaveAttribute("aria-pressed", "true");
       await expect(info(page)).toContainText(text);
     }
@@ -89,17 +114,17 @@ test.describe("V02 model 3D di demo bisa dijelajahi", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);
     await ready(page);
-    await chapter(page, "Bab 2: Cari pasangan");
+    await chapter(page, "Cari pasangan");
     await expect(pin(page, "Toko A")).toHaveText("Toko AH6");
     await expect(pin(page, "Toko B")).toHaveText("Toko BH2");
-    await chapter(page, "Bab 3: Uji rencana");
+    await chapter(page, "Uji rencana");
     await expect(pin(page, "Toko A")).toHaveText("Toko AH6H2");
     await expect(pin(page, "Toko B")).toHaveText("Toko BH2H6");
     await expect(pin(page, "Toko C")).toHaveText("Toko CH2");
-    await pin(page, "Toko A").click();
+    await press(page, "Toko A");
     await expect(info(page)).toContainText("belum disetujui");
     await expect(info(page)).toContainText("Kiriman H6 → H2");
-    await pin(page, "Toko B").click();
+    await press(page, "Toko B");
     await expect(info(page)).toContainText("Kiriman H2 → H6");
     await expect(demo(page).getByText("Alur informasi jadwal, bukan barang")).toBeVisible();
   });
@@ -112,7 +137,7 @@ test.describe("ponsel 390x844", () => {
     const errors = await open(page);
     await stage(page).scrollIntoViewIfNeeded();
     expect(await page.locator("canvas").count()).toBe(0);
-    await demo(page).getByRole("button", { name: "Bab 2: Cari pasangan" }).tap();
+    await chapter(page, "Cari pasangan");
     await pin(page, "Toko B").tap();
     await expect(info(page)).toContainText("30 dari 40 unit");
     const card = (await info(page).boundingBox())!;
@@ -143,9 +168,9 @@ test.describe("V12 tanpa 3D halaman tetap utuh", () => {
   async function stillWorks(page: Page) {
     await stage(page).scrollIntoViewIfNeeded();
     await expect(demo(page).getByRole("img")).toBeVisible();
-    await chapter(page, "Bab 3: Uji rencana");
+    await chapter(page, "Uji rencana");
     await expect(pin(page, "Toko A")).toHaveText("Toko AH6H2", { timeout: 20_000 });
-    await pin(page, "Toko B").click();
+    await press(page, "Toko B");
     await expect(info(page)).toContainText("Kiriman H2 → H6");
     await expect(page.locator("canvas")).toHaveCount(0);
   }

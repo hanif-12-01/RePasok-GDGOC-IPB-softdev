@@ -29,7 +29,6 @@ const WORKSPACES = [
 
 const REPO_URL = "https://github.com/hanif-12-01/RePasok-GDGOC-IPB-softdev";
 
-/** Pembuat model 3D berlisensi CC BY 4.0; lisensinya mewajibkan nama ini tampil. Rincian: docs/landing-aset.md. */
 export default function LandingPage() {
   return (
     <div className={`${styles.page} ${appFont.className}`}>
@@ -71,13 +70,11 @@ export default function LandingPage() {
 
         <section
           id="cara-kerja"
-          className={`${styles.section} ${styles.screen} ${styles.white}`}
+          className={styles.white}
           data-surface="light"
           aria-labelledby="judul-cara"
         >
-          <div className={styles.wrap}>
-            <GuidedSupplyTour />
-          </div>
+          <GuidedSupplyTour />
         </section>
 
         <section id="ruang-kerja" className={`${styles.section} ${styles.screen}`} data-surface="light" aria-labelledby="judul-ruang">

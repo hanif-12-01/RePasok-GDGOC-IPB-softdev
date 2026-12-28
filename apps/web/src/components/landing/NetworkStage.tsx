@@ -23,6 +23,7 @@ type Props = {
   pose?: Pose;
   pins?: NodeId[];
   marks?: NodeId[];
+  alerts?: NodeId[];
   routes?: NodeId[];
   stock?: Stock;
   trip?: Trip;
@@ -48,7 +49,7 @@ function vanPath(variant: Variant): string {
 }
 
 export function NetworkStage({
-  stage, chips, alt, pose = HOME, pins = NODE_IDS, marks = NONE, routes = NONE, stock, trip = "dock", onTripEnd,
+  stage, chips, alt, pose = HOME, pins = NODE_IDS, marks = NONE, alerts = NONE, routes = NONE, stock, trip = "dock", onTripEnd,
   paused = false, selected, onSelect, handleRef, children,
 }: Props) {
   const { variant, hydrated, ready, show } = stage;
@@ -129,29 +130,30 @@ export function NetworkStage({
               />
             ))}
         </div>
-
-        {show && (
-          <div className={styles.live} data-ready={ready} data-focused={Boolean(pose.at)}>
-            <NetworkScene
-              variant={variant}
-              pose={pose}
-              chips={chips}
-              pins={pins}
-              marks={marks}
-              routes={routes}
-              stock={stock}
-              trip={trip}
-              onTripEnd={onTripEnd}
-              paused={paused}
-              selected={selected}
-              onSelect={onSelect}
-              onStatus={stage.onStatus}
-              handleRef={handleRef}
-              memory={stage.memory}
-            />
-          </div>
-        )}
       </div>
+      {/* kanvas seluas bingkai, bukan seluas film, supaya model yang diperbesar tidak terpotong */}
+      {show && (
+        <div className={styles.live} data-ready={ready} data-focused={Boolean(pose.at)}>
+          <NetworkScene
+            variant={variant}
+            pose={pose}
+            chips={chips}
+            pins={pins}
+            marks={marks}
+            alerts={alerts}
+            routes={routes}
+            stock={stock}
+            trip={trip}
+            onTripEnd={onTripEnd}
+            paused={paused}
+            selected={selected}
+            onSelect={onSelect}
+            onStatus={stage.onStatus}
+            handleRef={handleRef}
+            memory={stage.memory}
+          />
+        </div>
+      )}
       {children}
       {hydrated && (
         <button

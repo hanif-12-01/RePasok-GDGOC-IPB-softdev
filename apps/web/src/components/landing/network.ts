@@ -2,7 +2,7 @@
 import { SCENARIOS, totals } from "@/lib/landing";
 
 export type NodeId = "warehouse" | "A" | "B" | "C";
-export type Mode = "awal" | "usulan";
+export type Mode = "awal" | "usulan" | "sah";
 export type Variant = "desktop" | "mobile";
 export type SceneStatus = "loading" | "ready" | "failed";
 export type SceneHandle = {
@@ -12,8 +12,8 @@ export type SceneHandle = {
 };
 /** Arah kamera: titik yang disorot, seberapa jauh kamera pindah ke sana (0 sampai 1), zoom, dan putaran. */
 export type Pose = { at: NodeId | null; blend: number; zoom: number; turn?: number };
-/** Hari tiba pada label; `was` terisi bila jadwal yang tampil berbeda dari jadwal awal. */
-export type Chip = { day: number; was?: number };
+/** Hari tiba pada label; `was` terisi bila jadwal yang tampil berbeda dari jadwal awal. `note` menggantikan harinya. */
+export type Chip = { day: number; was?: number; note?: string; tone?: "risk" | "safe" };
 export type Chips = Partial<Record<NodeId, Chip>>;
 export type Stock = Partial<Record<NodeId, { units: number; capacity: number }>>;
 /** Kendaraan hanya berangkat sesudah pertukaran disahkan dalam simulasi. */
@@ -103,8 +103,11 @@ const shop = (stock: number, capacity: number, demand: number) =>
   `${stock} dari ${capacity} unit · terjual ${demand} per hari`;
 
 export function describe(id: NodeId, mode: Mode): NodeInfo {
-  const next = mode === "usulan";
-  const pending = { badge: "Usulan · belum disetujui", tone: "pending" as const };
+  const next = mode !== "awal";
+  const pending =
+    mode === "sah"
+      ? { badge: "Jadwal baru", tone: "safe" as const }
+      : { badge: "Usulan · belum disetujui", tone: "pending" as const };
   const days = arrival(id, mode);
   const moved = days?.was ? `Kiriman H${days.was} → H${days.day}` : `Kiriman tiba H${days?.day}`;
 

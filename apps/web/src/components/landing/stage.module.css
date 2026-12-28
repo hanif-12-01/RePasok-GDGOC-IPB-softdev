@@ -24,7 +24,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100cqw, 100cqh * 4 / 3);
+  /* menutup bingkai, tetapi di bingkai tinggi paling banyak 28% lebih lebar supaya toko tidak terpotong */
+  width: min(max(100cqw, 100cqh * 4 / 3), 128cqw);
   transform: translate(-50%, -50%);
 }
 
@@ -199,6 +200,26 @@ button.pin {
   background: #c8f07c;
 }
 
+/* catatan keadaan: kosong, lebih, setuju */
+.day {
+  animation: change 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes change {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+.day[data-note="risk"] {
+  background: #b04a12;
+  color: #fff;
+}
+
+.day[data-note="safe"] {
+  background: #c8f07c;
+}
+
 .day s {
   margin-right: 5px;
   color: #4f6358;
@@ -229,8 +250,15 @@ button.pin {
   left: 14px;
 }
 
-.badge[data-phase="committed"] {
-  background: #c8f07c;
+.frame .badge {
+  padding: 7px 14px;
+  background: #f6f7ef;
+  font-size: 15px;
+  transition: background-color 0.25s ease;
+}
+
+.frame .badge[data-tone="risk"] {
+  background: #f5ba70;
 }
 
 .switch {
@@ -260,7 +288,7 @@ button.pin {
   }
 
   .frame .film {
-    width: max(100cqw, 100cqh * 1170 / 960);
+    width: min(max(100cqw, 100cqh * 1170 / 960), 128cqw);
   }
 
   .pin {
@@ -288,7 +316,8 @@ button.pin {
   }
 }
 
-@media (max-width: 480px) {
+/* panggung sempit: labelnya dipendekkan supaya tidak bertumpuk */
+@container (max-width: 620px) {
   .word {
     position: absolute;
     width: 1px;
@@ -309,6 +338,10 @@ button.pin {
   .live,
   .light .pin {
     transition: none;
+  }
+
+  .day {
+    animation: none;
   }
 
   .road,

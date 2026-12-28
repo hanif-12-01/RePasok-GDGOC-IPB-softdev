@@ -315,3 +315,14 @@ menceritakan alur yang sama.
 - Panggung 3D tetap 4:3 di semua lebar, tidak lagi memanjang ke bawah di layar yang hampir persegi.
 - Atas permintaan pemilik repo, `Kredit gambar` dihapus dari halaman. Atribusi CC BY 4.0 pindah ke "Kredit aset" di
   README.
+
+## 19. Demo menjadi cerita yang digulir ke bawah (28 Desember 2026)
+
+- Penjelasan tiap proses tersusun ke bawah di kiri. Panggung 3D di kanan diam, setinggi layar, sampai ke tepi.
+- Selama satu penjelasan dibaca, adegannya berjalan: stok Toko A habis hari demi hari, syarat Toko B dan Toko C
+  dicentang, hasil uji muncul per kolom, usulan terkirim, ketiga pihak menyetujui, lalu truk berangkat.
+- Garis di kiri tiap penjelasan terisi seiring adegannya. Tidak ada tombol langkah, nomor, atau tulisan "Masih draf".
+- Di layar sampai 760 px lebarnya, panggung menempel di atas dan penjelasannya digulir di bawahnya.
+- Logikanya di `useStory.ts`, isi tiap adegan di `sceneAt()` pada `GuidedSupplyTour.tsx`; angkanya tetap dari simulator.
+- Bila perangkat meminta gerak dikurangi, tiap proses langsung tampil dengan hasil akhirnya. Tanpa JavaScript semua
+  penjelasan beserta isinya terbaca.

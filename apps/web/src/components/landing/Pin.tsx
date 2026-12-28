@@ -15,7 +15,7 @@ type Props = {
 
 /** Label titik di atas poster maupun model 3D. */
 export function Pin({ id, chip, selected, onSelect, style, ref }: Props) {
-  const common = { className: styles.pin, "data-tone": NODES[id].risk ? "risk" : "safe", "data-node": id, style };
+  const common = { className: styles.pin, "data-tone": chip?.tone ?? (NODES[id].risk ? "risk" : "safe"), "data-node": id, style };
   const content = (
     <>
       <span>
@@ -24,8 +24,13 @@ export function Pin({ id, chip, selected, onSelect, style, ref }: Props) {
         {id === "warehouse" ? NODES[id].label : id}
       </span>
       {chip && (
-        <span className={styles.day} data-moved={Boolean(chip.was)}>
-          {chip.was && <s>H{chip.was}</s>}H{chip.day}
+        // key: label yang isinya berganti muncul lagi dengan gerak kecil
+        <span key={chip.note ?? chip.day} className={styles.day} data-moved={Boolean(chip.was)} data-note={chip.note && chip.tone}>
+          {chip.note ?? (
+            <>
+              {chip.was && <s>H{chip.was}</s>}H{chip.day}
+            </>
+          )}
         </span>
       )}
     </>

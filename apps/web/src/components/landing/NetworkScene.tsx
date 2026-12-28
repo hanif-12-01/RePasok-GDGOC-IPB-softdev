@@ -32,6 +32,8 @@ type Props = {
   pins: NodeId[];
   /** Toko yang alasnya disorot. */
   marks: NodeId[];
+  /** Toko yang sedang bermasalah: alasnya jingga dan berdenyut. */
+  alerts: NodeId[];
   /** Tujuan garis informasi jadwal dari gudang. */
   routes: NodeId[];
   /** Tanpa ini rak memakai isi bawaan hero. */
@@ -49,7 +51,8 @@ type Props = {
 
 type Api = SceneHandle & { sync: () => void };
 type Slot = [x: number, y: number, z: number, w: number, d: number, h: number, turn: number, shade: number];
-type Rack = { meshes: THREE.InstancedMesh[]; base: number; shelf: number; total: number };
+/** `goal` jumlah kardus yang diminta; yang tergambar menyusul sedikit demi sedikit. */
+type Rack = { meshes: THREE.InstancedMesh[]; base: number; shelf: number; total: number; goal: number };
 
 type Assets = { model: THREE.Group; sky: THREE.DataTexture };
 let shared: Promise<Assets> | null = null;
@@ -112,7 +115,7 @@ function buildRack(model: THREE.Object3D, id: NodeId): Rack {
     mesh.frustumCulled = false;
     meshes.push(mesh);
   });
-  return { meshes, base: data.base, shelf: data.shelf, total: slots.length };
+  return { meshes, base: data.base, shelf: data.shelf, total: slots.length, goal: data.base };
 }
 
 function vanPath(): THREE.Path {
@@ -125,7 +128,7 @@ function vanPath(): THREE.Path {
 }
 
 export default function NetworkScene(props: Props) {
-  const { variant, pose, chips, pins, marks, routes, stock, trip, paused, selected, onSelect, handleRef } = props;
+  const { variant, pose, chips, pins, marks, alerts, routes, stock, trip, paused, selected, onSelect, handleRef } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Partial<Record<NodeId, HTMLElement>>>({});
   const apiRef = useRef<Api | null>(null);
@@ -140,7 +143,7 @@ export default function NetworkScene(props: Props) {
 
   useEffect(() => {
     apiRef.current?.sync();
-  }, [pose, pins, marks, routes, stock, trip, paused]);
+  }, [pose, pins, marks, alerts, routes, stock, trip, paused]);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -181,7 +184,7 @@ export default function NetworkScene(props: Props) {
     const current = { turn: saved.turn, zoom: 1, target: home.clone() };
     const goal = { turn: saved.turn, zoom: 1, target: home.clone() };
     const anchors = new Map<NodeId, THREE.Vector3>();
-    const pads = new Map<NodeId, THREE.Mesh>();
+    const pads = new Map<NodeId, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>();
     const lines = new Map<NodeId, Line2>();
     const racks = new Map<NodeId, Rack>();
     const path = vanPath();
@@ -190,7 +193,7 @@ export default function NetworkScene(props: Props) {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     // Canvas lebih lebar daripada panggung supaya model yang difokuskan tidak terpotong,
     // sementara bingkai panggungnya tetap persis sama dengan poster.
-    const stage = host.closest<HTMLElement>("[data-stage]") ?? host;
+    const stage = host.closest("[data-stage-3d]")?.querySelector<HTMLElement>("[data-stage]") ?? host;
 
     let model: THREE.Object3D | null = null;
     let light: THREE.WebGLRenderTarget | null = null;
@@ -206,7 +209,9 @@ export default function NetworkScene(props: Props) {
 
     const visible = () => onScreen && document.visibilityState === "visible";
     const swaying = () => !latest.current.paused && !latest.current.pose.at && !drag && visible();
-    const pulsing = () => !latest.current.paused && latest.current.routes.length > 0 && visible();
+    const pulsing = () =>
+      !latest.current.paused && latest.current.routes.length + latest.current.alerts.length > 0 && visible();
+    const stacking = () => [...racks.values()].some((rack) => rack.meshes[0].count !== rack.goal);
     const driving = () => latest.current.trip === "go" && travelled < 1 && model !== null && visible();
     const sway = () => SWAY * Math.sin((swayTime / 12000) * Math.PI * 2);
     const heading = () => THREE.MathUtils.clamp(current.turn + sway(), -LIMIT, LIMIT);
@@ -272,6 +277,17 @@ export default function NetworkScene(props: Props) {
       renderer.shadowMap.needsUpdate = true;
     }
 
+    /** Kardus bertambah atau berkurang bertahap, bukan sekaligus. */
+    function stack(whole: boolean) {
+      for (const { meshes, goal: wanted } of racks.values()) {
+        const gap = wanted - meshes[0].count;
+        if (!gap) continue;
+        const count = whole ? wanted : meshes[0].count + Math.sign(gap) * Math.ceil(Math.abs(gap) * 0.09);
+        for (const mesh of meshes) mesh.count = count;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
+
     function draw(now: number) {
       frame = 0;
       const elapsed = Math.max(0, Math.min(now - last, 100));
@@ -280,7 +296,7 @@ export default function NetworkScene(props: Props) {
         Math.abs(goal.zoom - current.zoom) <= 0.001 &&
         current.target.distanceTo(goal.target) <= 0.01;
       // gerak diam cukup 30 fps supaya hemat baterai
-      if (settled && !driving() && (swaying() || pulsing()) && elapsed < 30) return request();
+      if (settled && !driving() && !stacking() && (swaying() || pulsing()) && elapsed < 30) return request();
       last = now;
 
       // sekitar 750 ms sampai diam; langsung bila pengguna meminta gerak dikurangi
@@ -290,6 +306,9 @@ export default function NetworkScene(props: Props) {
       current.target.lerp(goal.target, step);
       if (swaying()) swayTime += elapsed;
       if (pulsing()) pulseTime += elapsed;
+      stack(reduced.matches);
+      for (const [id, { material }] of pads)
+        material.opacity = latest.current.alerts.includes(id) ? 0.5 - 0.25 * Math.cos((pulseTime / 1100) * Math.PI * 2) : 0.42;
       if (driving()) {
         travelled = reduced.matches ? 1 : Math.min(1, travelled + elapsed / TRIP_MS);
         placeVan();
@@ -310,7 +329,7 @@ export default function NetworkScene(props: Props) {
       // dipakai tes: kendaraan tidak boleh berpindah hanya karena tampilan diganti
       const van = model?.getObjectByName("VAN")?.getWorldPosition(new THREE.Vector3());
       if (van) host.dataset.van = van.toArray().map((value) => value.toFixed(2)).join(" ");
-      if (!settled || swaying() || pulsing() || driving()) request();
+      if (!settled || swaying() || pulsing() || driving() || stacking()) request();
     }
 
     function request() {
@@ -321,7 +340,10 @@ export default function NetworkScene(props: Props) {
 
     function sync() {
       const now = latest.current;
-      for (const [id, pad] of pads) pad.visible = now.marks.includes(id);
+      for (const [id, pad] of pads) {
+        pad.visible = now.marks.includes(id);
+        pad.material.color.set(now.alerts.includes(id) ? AMBER : LIME);
+      }
       for (const [id, line] of lines) line.visible = now.routes.includes(id);
 
       const drawn: string[] = [];
@@ -329,10 +351,7 @@ export default function NetworkScene(props: Props) {
         const held = now.stock?.[id];
         const count = held ? cartons(held.units, held.capacity, rack.shelf, rack.total) : rack.base;
         drawn.push(`${id}:${count}`);
-        for (const mesh of rack.meshes) {
-          if (mesh.count !== count) renderer.shadowMap.needsUpdate = true;
-          mesh.count = count;
-        }
+        rack.goal = count;
       }
       host.dataset.cartons = drawn.join(" ");
 
@@ -401,7 +420,7 @@ export default function NetworkScene(props: Props) {
           const pad = new THREE.Mesh(
             new THREE.PlaneGeometry(...node.pad).rotateX(-Math.PI / 2),
             new THREE.MeshBasicMaterial({
-              color: node.risk ? AMBER : LIME, transparent: true, opacity: 0.42, toneMapped: false,
+              color: LIME, transparent: true, opacity: 0.42, toneMapped: false,
             }),
           );
           pad.position.set(node.centre[0], 0.012, node.centre[2] + 0.12);
@@ -435,6 +454,7 @@ export default function NetworkScene(props: Props) {
         }
         placeVan();
         sync();
+        stack(true);
         current.zoom = goal.zoom;
         current.turn = goal.turn;
         current.target.copy(goal.target);
