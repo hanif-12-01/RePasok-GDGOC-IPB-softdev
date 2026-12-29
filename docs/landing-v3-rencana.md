@@ -329,3 +329,6 @@ menceritakan alur yang sama.
 - Di layar lebar (mulai 1100 px) huruf dan kotak angka membesar, stok tampil sebagai batang berskala sama untuk kedua
   toko, dan ada kartu giliran kirim sebelum dan sesudah ditukar. Latar demo hijau muda bertitik; bagian "Ruang kerja"
   menjadi putih supaya batasnya terbaca.
+- Bagian "Ruang kerja" menampilkan satu panel per akun: tangkapan layar asli aplikasi dalam bingkai laptop dan HP,
+  ditambah nama menunya. Gambar ada di `apps/web/public/landing/app/` dan dipotret dari aplikasi lokal berdata sintetis
+  (model tiruan); layar yang menampilkan label model tiruan sengaja tidak dipakai.

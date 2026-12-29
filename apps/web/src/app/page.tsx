@@ -15,15 +15,23 @@ export const metadata: Metadata = {
 const WORKSPACES = [
   {
     who: "Akun admin gudang",
-    image: "/landing/app/gudang.webp",
-    alt: "Papan kiriman tujuh hari di akun admin gudang, dengan usulan pertukaran Toko A dan Toko B",
     text: "Ketik satu perintah, misalnya “Amankan Toko A”. Agen memeriksa stok, membagi tugas, lalu menyiapkan draf pertukaran di papan ini.",
+    menu: ["Antrean", "Usulan", "Riwayat"],
+    desktop: {
+      src: "/landing/app/gudang.webp",
+      alt: "Di desktop: papan kiriman tujuh hari dengan usulan pertukaran Toko A dan Toko B",
+    },
+    phone: { src: "/landing/app/gudang-hp.webp", alt: "Di HP: kotak perintah untuk agen dan jumlah toko yang terancam" },
   },
   {
     who: "Akun toko",
-    image: "/landing/app/toko.webp",
-    alt: "Usulan jadwal di akun Toko A, dengan perbandingan stok tujuh hari sebelum dan sesudah pertukaran",
     text: "Toko melihat dampaknya ke stok sendiri, lalu setuju atau menolak. Data toko lain tidak ditampilkan.",
+    menu: ["Usulan", "Kondisi toko", "Riwayat"],
+    desktop: {
+      src: "/landing/app/toko.webp",
+      alt: "Di desktop: usulan jadwal Toko A dengan perbandingan stok tujuh hari sebelum dan sesudah pertukaran",
+    },
+    phone: { src: "/landing/app/toko-hp.webp", alt: "Di HP: stok Toko A saat ini dan kiriman yang akan datang" },
   },
 ] as const;
 
@@ -77,22 +85,34 @@ export default function LandingPage() {
           <GuidedSupplyTour />
         </section>
 
-        <section id="ruang-kerja" className={`${styles.section} ${styles.screen} ${styles.white}`} data-surface="light" aria-labelledby="judul-ruang">
+        <section id="ruang-kerja" className={styles.work} data-surface="light" aria-labelledby="judul-ruang">
           <div className={styles.wrap}>
-            <header className={styles.head}>
-              <h2 id="judul-ruang">Satu pintu masuk, dua ruang kerja.</h2>
-              <p>Akun yang dipakai menentukan layar yang terbuka. Jadwal baru berlaku setelah kedua toko setuju dan admin gudang mengesahkan.</p>
-            </header>
+            <h2 id="judul-ruang">Satu pintu masuk, dua ruang kerja.</h2>
             <ul className={styles.spaces}>
               {WORKSPACES.map((space) => (
                 <li key={space.who}>
-                  <img src={space.image} alt={space.alt} width={1440} height={900} loading="lazy" />
-                  <h3>{space.who}</h3>
-                  <p>{space.text}</p>
+                  <div className={styles.about}>
+                    <h3>{space.who}</h3>
+                    <p>{space.text}</p>
+                    <p className={styles.menu}>
+                      <span className={styles.srOnly}>Menu: </span>
+                      {space.menu.map((item) => (
+                        <span key={item}>{item}</span>
+                      ))}
+                    </p>
+                  </div>
+                  {/* tangkapan layar aplikasi aslinya: desktop dalam laptop, HP di depannya */}
+                  <div className={styles.devices}>
+                    <div className={styles.laptop}>
+                      <img src={space.desktop.src} alt={space.desktop.alt} width={1440} height={900} loading="lazy" />
+                    </div>
+                    <div className={styles.phone}>
+                      <img src={space.phone.src} alt={space.phone.alt} width={585} height={1266} loading="lazy" />
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
-            <p className={styles.note}>Gambar layar aplikasi dengan data sintetis.</p>
           </div>
         </section>
 

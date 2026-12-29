@@ -83,115 +83,166 @@
 }
 
 /* penutupnya pendek, supaya satu layar dengan kaki halaman */
-.closing.section {
-  padding-block: clamp(40px, 4vw, 72px);
-}
-
-.section {
-  padding-block: clamp(56px, 7vw, 128px);
-  scroll-margin-top: max(0px, calc(112px - 7vw)); /* header 72 px menutupi sebagian jarak atas */
-}
-
-.section[data-surface="dark"] {
-  background: #0d3b2b;
-  color: #f6f7ef;
-}
-
-/* satu bagian, satu layar: isinya terlihat utuh tanpa digulir lagi */
-.screen {
-  display: flex;
-  align-items: center;
-  min-height: calc(100svh - 73px);
-  padding-block: 24px;
+.closing.demo {
   scroll-margin-top: 73px;
-}
-
-.screen .head {
-  margin-bottom: clamp(20px, 3vh, 44px);
-}
-
-.screen :where(h2) {
-  font-size: clamp(28px, 2.9vw, 48px);
-}
-
-/* bagian ketiga berlatar putih supaya batasnya dengan demo terbaca tanpa garis */
-.white {
-  background: #fff;
-}
-
-.demo {
-  scroll-margin-top: 73px;
-}
-
-.head {
-  display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-  gap: 20px clamp(28px, 4vw, 64px);
-  align-items: end;
-  margin-bottom: clamp(28px, 3.4vw, 56px);
-}
-
-.head p {
-  max-width: 54ch;
-  margin: 0;
-  color: #4f6358;
-}
-
-[data-surface="dark"] .head p {
-  color: rgba(246, 247, 239, 0.76);
 }
 
 /* ---------- ruang kerja ---------- */
 
+/* tiap akun satu panel setinggi layar: layar desktop dan HP dari aplikasi aslinya, besar-besar */
+.work {
+  padding-block: 32px clamp(32px, 5vw, 72px);
+  background: #fff; /* putih supaya batasnya dengan demo terbaca tanpa garis */
+  scroll-margin-top: 73px;
+}
+
+.work h2 {
+  margin-bottom: 24px;
+  font-size: clamp(28px, 2.9vw, 48px);
+}
+
 .spaces {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(28px, 3.4vw, 56px);
+  gap: clamp(20px, 2.4vw, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.spaces img {
-  width: 100%;
-  /* dipotong dari bawah bila layarnya pendek, supaya teks di bawahnya tetap terlihat */
-  aspect-ratio: 16 / 10;
-  max-height: max(240px, calc(100svh - 430px));
-  object-fit: cover;
-  object-position: top;
-  margin-bottom: 16px;
-  border-radius: 18px;
-  box-shadow: 0 24px 60px -24px rgba(13, 59, 43, 0.4);
+.spaces li {
+  display: grid;
+  grid-template-columns: minmax(280px, 3.4fr) minmax(0, 10fr);
+  gap: clamp(24px, 3vw, 56px);
+  align-items: center;
+  /* judul bagian dan panel pertama pas satu layar */
+  min-height: min(780px, calc(100svh - 185px));
+  padding: clamp(20px, 2.4vw, 44px);
+  border-radius: 28px;
+  background: radial-gradient(120% 100% at 70% 40%, #1a6149 0%, #0d3b2b 70%);
+  color: #f6f7ef;
+}
+
+/* panel toko: gambar di kiri, tulisan di kanan, berlatar terang */
+.spaces li:nth-child(even) {
+  grid-template-columns: minmax(0, 10fr) minmax(280px, 3.4fr);
+  background: radial-gradient(#bcd5c3 1px, transparent 1.6px) 0 0 / 22px 22px #e4efe6;
+  color: #10261d;
+}
+
+.spaces li:nth-child(even) .about {
+  order: 2;
 }
 
 .spaces h3 {
-  margin-bottom: 8px;
-  font-size: clamp(21px, 1.8vw, 28px);
+  margin-bottom: 14px;
+  font-size: clamp(24px, 2.6vw, 44px);
+  letter-spacing: -0.035em;
 }
 
-.spaces p,
-.note {
-  max-width: 60ch;
+.about p {
+  max-width: 42ch;
   margin: 0;
-  color: #4f6358;
+  font-size: clamp(16px, 1.2vw, 21px);
 }
 
-/* di ponsel kedua ruang kerja tersusun ke bawah */
-@media (max-width: 600px) {
-  .screen {
-    align-items: flex-start;
-    padding-block: 16px;
-  }
+/* nama menu seperti di aplikasinya */
+.about .menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
 
-  .page .spaces {
+.menu span:not([class]) {
+  padding: 4px 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.devices {
+  position: relative;
+  width: min(100%, calc((100svh - 290px) * 1.75)); /* muat setinggi layar */
+  margin-inline: auto;
+  padding-bottom: 2%;
+}
+
+.laptop {
+  position: relative;
+  width: 82%;
+  margin-left: 4%;
+  padding: 1.2% 1.2% 1.6%;
+  border-radius: 16px 16px 0 0;
+  background: #0a1a14;
+  box-shadow: 0 40px 70px -30px rgba(0, 0, 0, 0.55);
+}
+
+/* alas laptop */
+.laptop::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: -5%;
+  right: -5%;
+  height: 14px;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(#d5ded8, #869a8e);
+}
+
+.page .laptop img {
+  width: 100%;
+  border-radius: 6px;
+}
+
+.phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24%;
+  padding: 0.9%;
+  border-radius: 13% / 6%;
+  background: #0a1a14;
+  box-shadow: 0 30px 60px -18px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.page .phone img {
+  width: 100%;
+  border-radius: 10% / 4.6%;
+}
+
+/* jendela sedang: tulisan di atas, layar di bawahnya */
+@media (max-width: 1000px) {
+  .spaces li,
+  .spaces li:nth-child(even) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+    min-height: 0;
+    gap: 24px;
+  }
+
+  .spaces li:nth-child(even) .about {
+    order: 0;
+  }
+
+  .devices {
+    width: min(100%, calc((100svh - 400px) * 1.75));
   }
 }
 
-.note {
-  margin-top: 16px;
-  font-size: 14px;
+/* di ponsel HP-nya dibesarkan dan turun melewati laptop supaya tetap terbaca */
+@media (max-width: 600px) {
+  .devices {
+    width: 100%;
+    padding-bottom: 66%;
+  }
+
+  .laptop {
+    width: 92%;
+  }
+
+  .phone {
+    width: 46%;
+  }
 }
 
 /* ---------- penutup ---------- */
@@ -300,11 +351,6 @@
 }
 
 @media (max-width: 900px) {
-  /* kedua ruang kerja tetap bersebelahan sampai 600 px, supaya bagiannya tidak dua layar tingginya */
-  .head {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* di layar sempit gambarnya di atas tulisan, dilebarkan melewati tepi supaya tetap besar */
   .closing {
     --kaki: 191px;
@@ -320,7 +366,6 @@
     margin: auto 0;
     align-self: center;
   }
-
 }
 
 /* jendela sedang yang pendek: gambar penutup ikut tinggi layar, supaya satu layar dengan kaki halaman */
