@@ -24,6 +24,7 @@ class ProposalState(StrEnum):
     REJECTED = "REJECTED"
     EXPIRED = "EXPIRED"
     STALE = "STALE"
+    DISCARDED = "DISCARDED"
 
 
 class DecisionChoice(StrEnum):

@@ -18,6 +18,7 @@ from app.schemas.contracts import (
     ProposalCommitResponse,
     ProposalDecisionRequest,
     ProposalDecisionResponse,
+    ProposalDiscardRequest,
     ProposalHistoryResponse,
     ProposalListResponse,
     ProposalPublishRequest,
@@ -82,6 +83,32 @@ def publish_proposal(
         payload={"proposal_id": proposal_id, **payload.model_dump()},
         status_code=200,
         action=lambda: proposal_workflow.publish_proposal(
+            db, actor, proposal_id, payload.revision, _trace_id(request)
+        ),
+    )
+
+
+@router.post(
+    "/proposals/{proposal_id}/discard",
+    response_model=ProposalSummaryResponse,
+    summary="Buang draf yang belum dikirim ke toko",
+)
+def discard_proposal(
+    proposal_id: str,
+    payload: ProposalDiscardRequest,
+    request: Request,
+    actor: SessionActor = Depends(distributor_write),
+    idempotency_key: str = Depends(require_idempotency_key),
+    db: Session = Depends(get_api_session),
+):
+    return run_idempotent(
+        db,
+        actor_id=actor.user_id,
+        operation="proposals.discard",
+        key=idempotency_key,
+        payload={"proposal_id": proposal_id, **payload.model_dump()},
+        status_code=200,
+        action=lambda: proposal_workflow.discard_proposal(
             db, actor, proposal_id, payload.revision, _trace_id(request)
         ),
     )

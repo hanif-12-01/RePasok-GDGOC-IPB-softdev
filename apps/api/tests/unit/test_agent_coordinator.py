@@ -6,6 +6,8 @@ tugas, urutan pengerjaan, pasangan tidak dipakai dua kali, dan batas), bukan kem
 
 from __future__ import annotations
 
+import pytest
+
 from app.agent import constants as c
 from app.agent.memory_store import InMemoryAgentStore
 from app.agent.tools import BATCH_TOOL_NAMES
@@ -178,11 +180,66 @@ def test_at_most_three_tasks_per_command():
     assert len(store.jobs) == c.MAX_BATCH_TASKS
 
 
+@pytest.mark.parametrize("instruction", ["hai", "apa kabar?", "asdfgh"])
+def test_a_greeting_makes_no_task_and_checks_no_order(instruction):
+    store = batch_store()
+    batch, model = run_command(store, instruction)
+
+    assert (batch.status, batch.result_code) == (c.JOB_STATUS_CLOSED, "NOT_A_COMMAND")
+    assert [s["tool"] for s in batch.steps] == ["plan_task"]
+    assert model.calls == ["plan_task"]
+    assert "scan" not in batch.plan and not store.jobs and not store.drafts
+
+
+def test_server_stops_even_when_the_model_also_records_not_allowed():
+    store = batch_store()
+    model = ScriptedMockModel(
+        ("plan_task", {"intent": "NOT_A_REQUEST", "not_allowed": ["PAYMENT"]}),
+        ("scan_orders", {}),  # tidak boleh sampai dijalankan
+    )
+    batch, _ = run_command(store, "bayar semua tagihan", model=model)
+
+    assert (batch.status, batch.result_code) == (c.JOB_STATUS_CLOSED, "NOT_A_COMMAND")
+    assert batch.plan["not_allowed"] == ["PAYMENT"]
+    assert model.turn == 1 and not store.jobs
+
+
+def test_the_command_cannot_skip_the_intent_judgement():
+    store = batch_store()
+    model = ScriptedMockModel(
+        ("plan_task", {}),
+        ("plan_task", {"intent": "MUNGKIN"}),
+        ("plan_task", {"intent": "NOT_A_REQUEST"}),
+    )
+    batch, _ = run_command(store, "hai", model=model)
+
+    assert [r.get("error") for r in model.results[:2]] == ["INVALID_ARGUMENTS"] * 2
+    assert batch.result_code == "NOT_A_COMMAND" and not store.jobs
+
+
+def test_a_target_recorded_as_the_only_partner_is_ignored():
+    """Gemini mengisi only_refs=PO-A untuk "amankan Toko A"; toko itu tetap harus mendapat pasangan."""
+    store = batch_store()
+    model = ScriptedMockModel(
+        ("plan_task", {"intent": "ARRANGE_SCHEDULE", "only_refs": ["PO-A"]}),
+        ("scan_orders", {}),
+        ("queue_subtasks", {"order_refs": ["PO-A"]}),
+    )
+    store.create_batch("batch-1", "amankan toko A", NOW_UTC)
+    clock = Clock()
+    run_worker_once(store, model, now=clock.now, monotonic=clock.monotonic)
+    drain(store, PolicyMockModel())
+
+    batch = store.get_batch("batch-1")
+    assert not batch.plan["only_requested"] and batch.plan["only_store_ids"] == []
+    assert tasks(store) == [("a", "COMPLETED", "b")]
+
+
 def test_server_rejects_tasks_the_model_may_not_pick():
     store = batch_store()
     model = ScriptedMockModel(
         ("queue_subtasks", {"order_refs": ["PO-A"]}),  # belum waktunya
-        ("plan_task", {"excluded_refs": [], "only_refs": [], "not_allowed": []}),
+        ("plan_task", {"intent": "ARRANGE_SCHEDULE"}),
         ("scan_orders", {}),
         ("queue_subtasks", {"order_refs": ["PO-B"]}),  # aman, bukan tugas
         ("queue_subtasks", {"order_refs": ["PO-Z"]}),

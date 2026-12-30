@@ -416,3 +416,46 @@ def test_commit_history_shows_own_schedule_only(world, people, draft):
     assert [c["order_id"] for c in mine[-1]["changes"]] == ["PO-B"]
     assert [e["store_id"] for e in mine if e["action"] == "STORE_DECISION"] == ["store-b"]
     _assert_code(people["toko_c"].get(path), 404, "NOT_FOUND")
+
+
+def _discard(people, proposal_id, key=None, revision=1):
+    return people["distributor"].post(
+        f"/proposals/{proposal_id}/discard", {"revision": revision}, key=key
+    )
+
+
+def test_a_discarded_draft_changes_nothing_and_stays_out_of_reach(world, people, draft):
+    first = _discard(people, draft, key="buang")
+    assert first.status_code == 200, first.text
+    assert first.json()["state"] == "DISCARDED"
+    assert _discard(people, draft, key="buang").json() == first.json()
+    assert _count(world, "PROPOSAL_DISCARDED") == 1
+    assert _slots(world) == ORIGINAL_SLOTS and _active_holds(world) == set()
+
+    _assert_code(_discard(people, draft), 409, "PROPOSAL_DISCARDED")
+    _assert_code(_publish(people, draft), 409, "PROPOSAL_DISCARDED")
+    _assert_code(people["toko_a"].get(f"/proposals/{draft}"), 404, "NOT_FOUND")
+    events = people["distributor"].get(f"/proposals/{draft}/history").json()["events"]
+    assert [(e["action"], e["actor_role"]) for e in events] == [("PROPOSAL_DISCARDED", "DISTRIBUTOR")]
+
+
+def test_the_same_pair_can_be_proposed_again_after_a_discard(world, people, draft, store):  # noqa: F811
+    assert _discard(people, draft).status_code == 200
+    job_id = _enqueue(world)
+    _work(store)
+    with Session(world) as db:
+        again = db.get(AgentJob, job_id).proposal_id
+    assert again and again != draft
+    assert _state(world, again) == "DRAFT"
+    orders = people["distributor"].get(f"/proposals/{again}").json()["my_impact"]["orders"]
+    assert [o["order_id"] for o in orders] == ["PO-A", "PO-B"]  # bukan dianggap ditolak toko
+
+
+def test_only_the_owner_distributor_can_discard_and_only_a_draft(world, people, draft, login):
+    path = f"/proposals/{draft}/discard"
+    _assert_code(people["toko_a"].post(path, {"revision": 1}), 403, "FORBIDDEN")
+    _assert_code(login("distributor_lain").post(path, {"revision": 1}), 404, "NOT_FOUND")
+    _assert_code(_discard(people, draft, revision=2), 409, "VERSION_CONFLICT")
+    assert _publish(people, draft).status_code == 200
+    _assert_code(_discard(people, draft), 409, "PROPOSAL_NOT_DRAFT")
+    assert _state(world, draft) == "PENDING" and _active_holds(world) == {"PO-A", "PO-B"}

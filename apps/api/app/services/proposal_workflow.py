@@ -74,8 +74,10 @@ _CLOSED_STATES = {
     "EXPIRED": (410, "PROPOSAL_EXPIRED", "Batas waktu usulan sudah lewat."),
     "REJECTED": (409, "PROPOSAL_REJECTED", "Usulan sudah ditolak."),
     "COMMITTED": (409, "PROPOSAL_ALREADY_COMMITTED", "Pertukaran sudah disahkan."),
+    "DISCARDED": (409, "PROPOSAL_DISCARDED", "Draf ini sudah dibuang."),
 }
 _ACTOR_ROLES = {
+    "PROPOSAL_DISCARDED": "DISTRIBUTOR",
     "PROPOSAL_PUBLISHED": "DISTRIBUTOR",
     "PROPOSAL_COMMITTED": "DISTRIBUTOR",
     "STORE_DECISION": "STORE",
@@ -473,6 +475,31 @@ def publish_proposal(
         trace_id=trace_id,
         actor_id=actor.user_id,
         action="PROPOSAL_PUBLISHED",
+        proposal_id=proposal.id,
+        after={"revision": proposal.revision},
+    )
+    db.flush()
+    return _summary(db, actor, case)
+
+
+def discard_proposal(
+    db: Session, actor: SessionActor, proposal_id: str, revision: int, trace_id: str
+) -> ProposalSummaryResponse:
+    """Buang draf yang belum dikirim. Belum ada penahanan, dan jadwal tidak berubah."""
+    case = _find_case(db, actor, proposal_id)
+    proposal = case.proposal = _lock_proposal(db, proposal_id)
+    if proposal.state in _CLOSED_STATES:
+        raise _error(proposal.state)
+    if proposal.state != "DRAFT":
+        raise ApiError(409, "PROPOSAL_NOT_DRAFT", "Usulan sudah diterbitkan.")
+    _require_revision(proposal, revision)
+
+    proposal.state = "DISCARDED"
+    record_audit(
+        db,
+        trace_id=trace_id,
+        actor_id=actor.user_id,
+        action="PROPOSAL_DISCARDED",
         proposal_id=proposal.id,
         after={"revision": proposal.revision},
     )

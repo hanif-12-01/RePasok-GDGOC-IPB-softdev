@@ -292,6 +292,14 @@ export const PROPOSAL_STATE_TEXT: Record<
       STORE: "Data berubah setelah usulan dibuat. Jadwal awal tetap berlaku.",
     },
   },
+  DISCARDED: {
+    label: "Draf dibuang",
+    tone: "neutral",
+    detail: {
+      DISTRIBUTOR: "Draf dibuang sebelum dikirim ke toko. Jadwal awal tetap berlaku.",
+      STORE: "",
+    },
+  },
 };
 
 const HISTORY_ACTION: Record<string, string> = {
@@ -300,6 +308,7 @@ const HISTORY_ACTION: Record<string, string> = {
   PROPOSAL_REJECTED: "Usulan berhenti karena ditolak",
   PROPOSAL_EXPIRED: "Batas waktu usulan lewat",
   PROPOSAL_STALE: "Usulan tidak berlaku karena data berubah",
+  PROPOSAL_DISCARDED: "Draf dibuang sebelum dikirim",
 };
 
 export function historyText(event: { action: string; choice: string | null }): string {

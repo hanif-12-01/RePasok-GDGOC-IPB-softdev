@@ -33,6 +33,7 @@ Endpoint operasional di luar awalan: `GET /health` — liveness proses API (`db_
 | `GET /proposals` | Sesuai peran | `200` | Daftar usulan yang boleh dilihat pemanggil (maks. 50) | Ada |
 | `GET /proposals/{id}` | Pihak terkait | `200` | Ringkasan usulan | Ada |
 | `POST /proposals/{id}/publish` | Distributor | `200` | Buat `holds`, undang toko | Ada |
+| `POST /proposals/{id}/discard` | Distributor | `200` | Buang draf yang belum dikirim | Ada |
 | `POST /proposals/{id}/decisions` | Toko diundang | `200` | `APPROVE` / `REJECT` pada `revision` | Ada |
 | `POST /proposals/{id}/commit` | Distributor | `200` | Verifikasi ulang dan tukar dua slot | Ada |
 | `GET /proposals/{id}/history` | Pihak terkait | `200` | Riwayat peristiwa | Ada |
@@ -131,12 +132,13 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 
 - `POST /batches` menerima `{instruction}` (1–128 karakter) → `{batch_id, status}`. Selama koordinator atau tugas perintah sebelumnya masih `QUEUED`/`RUNNING` → `409 BATCH_ACTIVE`. Ikut batas 30 analisis per jam (`429 RATE_LIMITED`).
 - `GET /batches/{id}`: `{batch_id, instruction, status, reason_code, created_at, active, model_mode, tools, plan, orders, tasks}`.
-  - `status` adalah status koordinator. `reason_code`: `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `NO_MATCHING_ORDER` (toko yang disebut tidak perlu atau tidak bisa dikerjakan), `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
+  - Sebelum memeriksa pesanan, model wajib menilai isi kalimat lewat `plan_task` (`intent`). Sapaan, obrolan, atau permintaan yang seluruhnya di luar kemampuan agen menutup perintah dengan `CLOSED` / `NOT_A_COMMAND`: tidak ada pesanan yang diperiksa dan tidak ada tugas.
+  - `status` adalah status koordinator. `reason_code`: `NOT_A_COMMAND`, `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `NO_MATCHING_ORDER` (toko yang disebut tidak perlu atau tidak bisa dikerjakan), `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
   - `active`: benar selama agen masih akan bekerja.
   - `orders`: `{order_id, store_id, risk, blocker}` per pesanan; `risk` = `AT_RISK`, `AT_RISK_IF_LATE`, `SAFE`, `DATA_UNUSABLE`, atau `UNCHECKED`. Tidak ada angka stok.
   - `tasks`: `{seq, order_id, store_id, job_id, status, reason_code, proposal_id, proposal_state, partner_order_id, partner_store_id, pending_store_ids}`; tugas terbaru per urutan.
 - `GET /orders/risks` → `{items: [{order_id, store_id, risk, blocker}], checked_at}` untuk distributor. Hitungan server yang sama dengan `scan_orders`; model tidak dipanggil, tanpa angka stok.
-- `POST /batches/{id}/cancel` → bentuk yang sama. Membatalkan koordinator dan tugas yang belum menghasilkan draf; draf yang sudah ada tetap. Tidak ada lagi yang bisa dihentikan → `409 BATCH_NOT_CANCELLABLE`.
+- `POST /batches/{id}/cancel` → bentuk yang sama. Membatalkan koordinator dan tugas yang belum menghasilkan draf; draf yang sudah ada tetap (bisa dibuang satu per satu). Tidak ada lagi yang bisa dihentikan → `409 BATCH_NOT_CANCELLABLE`.
 - `GET /analyses/{id}` menambah `batch_id`; untuk tugas dari perintah, `instruction` dan `plan` berasal dari perintahnya.
 - Toko mendapat `403`; distributor lain mendapat `404`.
 
@@ -147,13 +149,14 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 | `GET /proposals` | — | `{items: [...]}`, terbaru dulu; tiap item sama dengan `GET /proposals/{id}` ditambah `published_at` |
 | `GET /proposals/{id}` | — | `{proposal_id, revision, state, expires_at, my_impact}` |
 | `POST /proposals/{id}/publish` | `{revision}` | Sama dengan `GET` |
+| `POST /proposals/{id}/discard` | `{revision}` | Sama dengan `GET`, `state: DISCARDED`. Hanya untuk `DRAFT` |
 | `POST /proposals/{id}/decisions` | `{revision, choice: "APPROVE" \| "REJECT"}` | `{proposal_id, revision, state, my_choice}` |
 | `POST /proposals/{id}/commit` | `{revision}` | `{proposal_id, revision, state, assignments: [{order_id, slot_id, eta_date}]}` |
 | `GET /proposals/{id}/history` | — | `{proposal_id, state, events: [...]}` |
 
 **Siapa yang boleh melihat.** Distributor pemilik slot melihat semua usulannya. Toko hanya melihat usulan yang **sudah diterbitkan** dan memuat pesanannya. Selain itu `404`.
 
-**Alur status.** `DRAFT` → `PENDING` (terbit, dua pesanan ditahan) → `READY` (dua toko setuju) → `COMMITTED`. Jalur berhenti: `REJECTED`, `EXPIRED`, `STALE`; semuanya melepas penahanan. `revision` saat ini selalu `1`; usulan yang basi diganti usulan baru.
+**Alur status.** `DRAFT` → `PENDING` (terbit, dua pesanan ditahan) → `READY` (dua toko setuju) → `COMMITTED`. Jalur berhenti: `REJECTED`, `EXPIRED`, `STALE`; semuanya melepas penahanan. `DRAFT` yang belum dikirim bisa dibuang distributor (`DISCARDED`); berbeda dengan `REJECTED`, pasangannya boleh diusulkan lagi. `revision` saat ini selalu `1`; usulan yang basi diganti usulan baru.
 
 **`my_impact` untuk toko** (hanya data tokonya sendiri):
 
@@ -178,7 +181,7 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 
 **`my_impact` untuk distributor** (tanpa angka stok): `{job_id, orders: [{order_id, store_id, current_eta_date, proposed_eta_date, decision}], swap_class, reason_code, cost_change_idr}`.
 
-**Riwayat.** Tiap peristiwa: `{occurred_at, action, actor_role, store_id, choice, reason_code, changes: [{order_id, from_eta_date, to_eta_date}]}`. `action`: `PROPOSAL_PUBLISHED`, `STORE_DECISION`, `PROPOSAL_REJECTED`, `PROPOSAL_EXPIRED`, `PROPOSAL_STALE`, `PROPOSAL_COMMITTED`. Toko tidak melihat keputusan toko lain, alasan teknis, atau perubahan jadwal pesanan lain.
+**Riwayat.** Tiap peristiwa: `{occurred_at, action, actor_role, store_id, choice, reason_code, changes: [{order_id, from_eta_date, to_eta_date}]}`. `action`: `PROPOSAL_DISCARDED`, `PROPOSAL_PUBLISHED`, `STORE_DECISION`, `PROPOSAL_REJECTED`, `PROPOSAL_EXPIRED`, `PROPOSAL_STALE`, `PROPOSAL_COMMITTED`. Toko tidak melihat keputusan toko lain, alasan teknis, atau perubahan jadwal pesanan lain.
 
 **Pemeriksaan ulang.** Saat publikasi dan pengesahan, server membaca ulang data dengan baris terkunci lalu mengulang cek kelayakan dan simulasi tanpa model. Bila tidak lagi sah: `409 PROPOSAL_STALE`, penahanan dilepas, dan pesanan jangkar diantrekan ulang.
 
@@ -206,7 +209,7 @@ Dijalankan dalam transaksi yang sama dengan perubahannya.
 | `403` | `CSRF_INVALID`, `FORBIDDEN` |
 | `404` | `NOT_FOUND` (termasuk objek di luar lingkup) |
 | `405` | `METHOD_NOT_ALLOWED` |
-| `409` | `VERSION_CONFLICT`, `IDEMPOTENCY_KEY_REUSED`, `SLOT_TAKEN`, `JOB_NOT_CANCELLABLE`, `ORDER_ON_HOLD`, `ALREADY_DECIDED`, `PROPOSAL_NOT_DRAFT`, `PROPOSAL_NOT_READY`, `PROPOSAL_REJECTED`, `PROPOSAL_STALE`, `PROPOSAL_ALREADY_COMMITTED` |
+| `409` | `VERSION_CONFLICT`, `IDEMPOTENCY_KEY_REUSED`, `SLOT_TAKEN`, `JOB_NOT_CANCELLABLE`, `ORDER_ON_HOLD`, `ALREADY_DECIDED`, `PROPOSAL_NOT_DRAFT`, `PROPOSAL_NOT_READY`, `PROPOSAL_REJECTED`, `PROPOSAL_STALE`, `PROPOSAL_ALREADY_COMMITTED`, `PROPOSAL_DISCARDED` |
 | `410` | `PROPOSAL_EXPIRED` |
 | `422` | `VALIDATION_ERROR`, `INVALID_WINDOW`, `MEASURED_AT_IN_FUTURE`, `ETA_IN_PAST`, `INVALID_CUTOFF`, `ETA_OUTSIDE_WINDOW` |
 | `429` | `RATE_LIMITED` (dengan header `Retry-After` dalam detik) |

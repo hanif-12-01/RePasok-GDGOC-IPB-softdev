@@ -192,7 +192,8 @@ export type ProposalState =
   | "COMMITTED"
   | "REJECTED"
   | "EXPIRED"
-  | "STALE";
+  | "STALE"
+  | "DISCARDED";
 
 export type DecisionChoice = "APPROVE" | "REJECT";
 

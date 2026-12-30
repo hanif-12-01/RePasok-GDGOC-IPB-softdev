@@ -297,7 +297,8 @@ class Proposal(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "state IN ('DRAFT', 'PENDING', 'READY', 'COMMITTED', 'REJECTED', 'EXPIRED', 'STALE')",
+            "state IN ('DRAFT', 'PENDING', 'READY', 'COMMITTED', 'REJECTED', 'EXPIRED', 'STALE', "
+            "'DISCARDED')",
             name="valid_proposal_state",
         ),
         CheckConstraint("revision >= 1", name="positive_revision"),

@@ -92,8 +92,8 @@ Lalu jalankan satu analisis dengan akun demo. Akun: `distributor`, `toko_a`, `to
 Tanpa `GOOGLE_CLIENT_ID`, halaman masuk hanya menampilkan nama pengguna dan kata sandi.
 
 1. Versi ini menambah tabel (migrasi `0006`): jalankan tugas **siapkan** dengan kode baru sebelum atau tepat saat kode itu dipasang.
-2. Di [Google Cloud Console](https://console.cloud.google.com/auth/clients), buat proyek, isi layar izin (nama aplikasi dan email bantuan), lalu **Publish app** agar semua akun Gmail bisa memakainya. Aplikasi hanya meminta nama dan email.
-3. Buat **OAuth client** berjenis **Web application**. Isi **Authorized JavaScript origins** dengan alamat proyek `web` dan `http://localhost:3000`. Redirect URI tidak diperlukan.
+2. Di [Google Cloud Console](https://console.cloud.google.com/auth/clients), buat proyek dan isi layar izin (nama aplikasi, email bantuan, audiens **External**). Status boleh tetap **Testing**: aplikasi hanya meminta nama dan email, dan untuk itu [Google tidak membatasi ke daftar penguji](https://support.google.com/cloud/answer/15549945).
+3. Buat **OAuth client** berjenis **Web application**. Isi **Authorized JavaScript origins** dengan alamat proyek `web`, `http://localhost`, dan `http://localhost:3000`. Redirect URI tidak diperlukan.
 4. Salin **Client ID** ke variabel `GOOGLE_CLIENT_ID` proyek `api`, lalu bangun ulang `api`. Client secret tidak dipakai.
 
 Pendaftar baru menunggu sampai admin gudang menyetujui dan memilih toko di layar **Antrean**. Akun demo dengan kata sandi tetap berlaku.

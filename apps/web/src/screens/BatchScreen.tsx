@@ -37,6 +37,7 @@ function headline(data: BatchStatusPayload): string {
   if (WORKING.includes(data.status)) return "Agen sedang membaca perintah dan memeriksa semua toko.";
   if (data.status === "CANCELLED") return "Perintah dihentikan.";
   if (data.status === "CLOSED") {
+    if (data.reason_code === "NOT_A_COMMAND") return "Saya belum menangkap perintahnya, jadi tidak ada tugas yang dibuat.";
     if (data.reason_code === "NO_ORDER_AT_RISK") return "Tidak ada toko yang terancam kehabisan, jadi tidak ada tugas.";
     if (data.reason_code === "NO_MATCHING_ORDER") return "Tidak ada tugas untuk toko yang Anda sebut.";
     return "Ada toko yang terancam, tetapi jadwalnya tidak bisa diubah. Alasannya ada di bawah.";
@@ -91,7 +92,8 @@ function Progress({ data }: { data: BatchStatusPayload }) {
 
 function TaskItem({ task, impact }: { task: BatchTask; impact?: DistributorImpact }) {
   const badge = taskBadge(task);
-  const usable = task.proposal_id && task.proposal_state !== "STALE";
+  const discarded = task.proposal_state === "DISCARDED";
+  const usable = task.proposal_id && task.proposal_state !== "STALE" && !discarded;
   return (
     <li className="card">
       <div className="card-head">
@@ -107,7 +109,8 @@ function TaskItem({ task, impact }: { task: BatchTask; impact?: DistributorImpac
         </p>
       )}
       {usable && impact && <SwapLanes rows={impact.orders} />}
-      {!usable && task.reason_code && <p>Alasan: {reasonText(task.reason_code)}</p>}
+      {discarded && <p>Draf untuk pesanan ini sudah dibuang.</p>}
+      {!usable && !discarded && task.reason_code && <p>Alasan: {reasonText(task.reason_code)}</p>}
       {task.pending_store_ids.length > 0 && (
         <p>Menunggu stok terbaru dari {task.pending_store_ids.map(formatStore).join(", ")}.</p>
       )}
@@ -174,6 +177,9 @@ function Batch({ batchId }: { batchId: string }) {
   }
 
   const limits = data?.plan ? describeLimits(data.plan) : null;
+  // Sapaan atau obrolan: tidak ada tahap kerja yang perlu ditampilkan, hanya contoh perintah.
+  const notCommand = data?.reason_code === "NOT_A_COMMAND";
+  const notices = data?.plan?.not_allowed.filter((code) => !(notCommand && code === "UNSUPPORTED")) ?? [];
 
   return (
     <>
@@ -198,17 +204,24 @@ function Batch({ batchId }: { batchId: string }) {
             <h2 id="judul-perintah">
               <small>Perintah Anda</small>“{data.instruction}”
             </h2>
-            <Progress data={data} />
+            {!notCommand && <Progress data={data} />}
             <div role="status">
               <p>
                 <strong>{headline(data)}</strong> Jadwal belum berubah oleh perintah ini.
               </p>
-              {data.reason_code && !["SUBTASKS_QUEUED", "NO_ORDER_AT_RISK"].includes(data.reason_code) && (
-                <p>Alasan: {reasonText(data.reason_code)}</p>
+              {data.reason_code &&
+                !["SUBTASKS_QUEUED", "NO_ORDER_AT_RISK", "NOT_A_COMMAND"].includes(data.reason_code) && (
+                  <p>Alasan: {reasonText(data.reason_code)}</p>
+                )}
+              {notCommand && (
+                <p>
+                  Tulis apa yang ingin diurus, misalnya “Amankan Toko A” atau “Amankan semua toko yang
+                  terancam kehabisan”.
+                </p>
               )}
             </div>
             {limits && <p>{limits}</p>}
-            {data.plan?.not_allowed.map((code) => (
+            {notices.map((code) => (
               <p key={code} className="notice">
                 {notAllowedText(code)}
               </p>

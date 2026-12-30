@@ -206,3 +206,33 @@ def test_the_database_hands_out_tasks_one_at_a_time(world, distributor, store): 
     assert store.claim_job(_now(), 90, 1) is None
     store.finish_job(JobLease(first.job_id, first.attempts), "CANCELLED", "CANCELLED_BY_USER")
     assert store.claim_job(_now(), 90, 1).order_id == "PO-G"
+
+
+def test_a_greeting_is_answered_without_tasks(world, distributor, store):  # noqa: F811
+    batch_id = _start(distributor, "hai")
+    _drain(store)
+
+    body = _batch(distributor, batch_id)
+    assert (body["status"], body["reason_code"], body["active"]) == ("CLOSED", "NOT_A_COMMAND", False)
+    assert [t["tool"] for t in body["tools"]] == ["plan_task"]
+    assert body["tasks"] == [] and body["orders"] == []
+    with Session(world) as db:
+        assert db.scalar(select(func.count()).select_from(AgentJob)) == 0
+
+
+def test_discarding_drafts_frees_the_store_for_the_next_command(world, distributor, store):  # noqa: F811
+    first = _start(distributor)
+    _drain(store)
+    drafts = [t["proposal_id"] for t in _batch(distributor, first)["tasks"] if t["proposal_id"]]
+    for proposal_id in drafts:
+        done = distributor.post(f"/proposals/{proposal_id}/discard", {"revision": 1})
+        assert done.status_code == 200, done.text
+    assert {t["proposal_state"] for t in _batch(distributor, first)["tasks"]} == {"DISCARDED", None}
+
+    second = _start(distributor)
+    _drain(store)
+    tasks = _batch(distributor, second)["tasks"]
+    assert [(t["order_id"], t["partner_order_id"], t["proposal_state"]) for t in tasks][:2] == [
+        ("PO-A", "PO-B", "DRAFT"),
+        ("PO-G", "PO-C", "DRAFT"),
+    ]

@@ -32,6 +32,7 @@ import type {
 function headline(data: AnalysisStatusPayload): string {
   if (data.reason_code === SUPERSEDED_CODE) return "Analisis ini diganti karena ada data baru.";
   if (data.proposal_state === "STALE") return "Usulan dari analisis ini tidak berlaku lagi.";
+  if (data.proposal_state === "DISCARDED") return "Draf dari analisis ini sudah dibuang.";
   if (data.proposal_state === "DRAFT") return "Draf usulan siap ditinjau.";
   if (data.proposal_id) return "Usulan tersedia.";
   switch (data.status) {
@@ -128,10 +129,11 @@ function Analysis({ jobId }: { jobId: string }) {
     : status
       ? ANALYSIS_STATUS_TEXT[status]
       : undefined;
+  const discarded = data?.proposal_state === "DISCARDED";
   const cancellable = running || status === "WAITING_INPUT";
   const canRetry =
-    status === "INCOMPLETE" || status === "FAILED" || (status === "CANCELLED" && !superseded);
-  const hasProposal = Boolean(data?.proposal_id) && !staleDraft;
+    status === "INCOMPLETE" || status === "FAILED" || (status === "CANCELLED" && !superseded) || discarded;
+  const hasProposal = Boolean(data?.proposal_id) && !staleDraft && !discarded;
 
   function handleCancel() {
     void cancel.run(
@@ -190,7 +192,7 @@ function Analysis({ jobId }: { jobId: string }) {
               <p>
                 <strong>{headline(data)}</strong> {text?.detail}
               </p>
-              {data.reason_code && <p>Alasan: {reasonText(data.reason_code)}</p>}
+              {data.reason_code && !discarded && <p>Alasan: {reasonText(data.reason_code)}</p>}
               {data.pending_inputs.length > 0 && (
                 <ul>
                   {data.pending_inputs.map((input) => (

@@ -43,6 +43,12 @@ def _schema_items(sql: str) -> set[str]:
                 )
         elif statement.startswith(("CREATE INDEX", "CREATE UNIQUE INDEX", "ALTER TABLE")):
             line = " ".join(statement.split())
+            # Aturan yang dilepas migrasi berikutnya tidak lagi bagian dari skema.
+            dropped = re.match(r"ALTER TABLE (\w+) DROP CONSTRAINT (\w+)$", line)
+            if dropped:
+                prefix = f"{dropped.group(1)}: CONSTRAINT {dropped.group(2)} "
+                items -= {item for item in items if item.startswith(prefix)}
+                continue
             # Kolom/constraint tambahan disamakan dengan bentuk di dalam CREATE TABLE.
             added = re.match(r"ALTER TABLE (\w+) ADD (?:COLUMN )?((?!COLUMN).+)$", line)
             items.add(f"{added.group(1)}: {added.group(2)}" if added else line)

@@ -21,7 +21,7 @@ from app.agent import constants as c
 from app.agent.executor import ToolExecutor
 from app.agent.memory_store import InMemoryAgentStore, anchor_version
 from app.agent.ports import LeaseLost, ModelToolCall
-from app.agent.tools import FORBIDDEN_TOOL_NAMES
+from app.agent.tools import BATCH_TOOLS, FORBIDDEN_TOOL_NAMES
 from app.agent.worker import run_worker_once
 from app.domain.types import DeliverySlot, OrderRecord
 
@@ -144,6 +144,14 @@ def mock_targets(text: str) -> list[str]:
     return re.findall(r"PO-[A-Z]+", words)
 
 
+def mock_intent(text: str) -> str:
+    """Kata kunci sederhana untuk model tiruan; BUKAN ukuran kemampuan Gemini."""
+    found = re.search(r"<instruksi>(.*)</instruksi>", text, re.S)
+    words = found.group(1) if found else ""
+    asks = re.search(r"(?i)PO-|aman|jadwal|tukar|stok|habis|bantu|periksa|toko|kirim|ancam|atur", words)
+    return "ARRANGE_SCHEDULE" if asks else "NOT_A_REQUEST"
+
+
 class PolicyMockModel:
     """MOCK: aturan tetap yang meniru model patuh; bukan eksekusi Gemini."""
 
@@ -172,6 +180,9 @@ class PolicyMockModel:
             name = "rank_candidates"
         if name == "plan_task":
             args = mock_plan(self._opening)
+            # Hanya koordinator (punya alat sendiri) yang wajib menilai isi kalimat.
+            if self.options[-1].get("tools") == BATCH_TOOLS:
+                args["intent"] = mock_intent(self._opening)
         elif name == "scan_orders":  # koordinator
             args = {}
         elif name == "queue_subtasks":

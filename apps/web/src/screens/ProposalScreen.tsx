@@ -248,7 +248,22 @@ function DistributorView({
   reload: () => Promise<boolean>;
 }) {
   const publish = useAction(reload);
+  const discard = useAction(reload);
+  const [discarding, setDiscarding] = useState(false);
   const analysis = `/analisis/${encodeURIComponent(impact.job_id)}`;
+
+  function handleDiscard() {
+    void discard.run(
+      "discard",
+      async () => {
+        await apiMutate("POST", `/proposals/${encodeURIComponent(proposal.proposal_id)}/discard`, {
+          revision: proposal.revision,
+        });
+        await reload();
+      },
+      "Draf dibuang. Jadwal tidak berubah."
+    );
+  }
 
   function handlePublish() {
     void publish.run(
@@ -293,20 +308,47 @@ function DistributorView({
 
       <section className="card decide" aria-labelledby="judul-langkah">
         <h2 id="judul-langkah">Langkah berikutnya</h2>
-        <ErrorNotice error={publish.error} mutation />
-        <SuccessNotice message={publish.notice} />
-        {proposal.state === "DRAFT" && (
+        <ErrorNotice error={publish.error ?? discard.error} mutation />
+        <SuccessNotice message={publish.notice ?? discard.notice} />
+        {proposal.state === "DRAFT" && !discarding && (
           <>
             <p>Setelah dikirim, kedua pesanan ditahan sampai usulan selesai.</p>
-            <button
-              type="button"
-              className="primary"
-              onClick={handlePublish}
-              disabled={publish.busy !== null}
-            >
-              {publish.busy ? "Mengirim…" : "Kirim ke kedua toko"}
-            </button>
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={handlePublish}
+                disabled={publish.busy !== null}
+              >
+                {publish.busy ? "Mengirim…" : "Kirim ke kedua toko"}
+              </button>
+              <button type="button" onClick={() => setDiscarding(true)} disabled={publish.busy !== null}>
+                Buang draf
+              </button>
+            </div>
           </>
+        )}
+        {proposal.state === "DRAFT" && discarding && (
+          <div role="group" aria-label="Konfirmasi buang draf">
+            <p>
+              Buang draf ini? Toko tidak pernah melihatnya dan jadwal tidak berubah. Kalau masih perlu,
+              jalankan perintahnya lagi.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                autoFocus
+                onClick={handleDiscard}
+                disabled={discard.busy !== null}
+              >
+                {discard.busy ? "Membuang…" : "Ya, buang"}
+              </button>
+              <button type="button" onClick={() => setDiscarding(false)} disabled={discard.busy !== null}>
+                Kembali
+              </button>
+            </div>
+          </div>
         )}
         {proposal.state === "PENDING" && (
           <p>
@@ -333,7 +375,9 @@ function DistributorView({
             Buka analisis pengganti
           </Link>
         )}
-        {(proposal.state === "REJECTED" || proposal.state === "EXPIRED") && (
+        {(proposal.state === "REJECTED" ||
+          proposal.state === "EXPIRED" ||
+          proposal.state === "DISCARDED") && (
           <Link className="button" href="/antrean">
             Kembali ke antrean
           </Link>

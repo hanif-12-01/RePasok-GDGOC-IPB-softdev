@@ -342,6 +342,10 @@ class ProposalPublishRequest(BaseModel):
     revision: int = Field(ge=1, le=MAX_INT)
 
 
+class ProposalDiscardRequest(BaseModel):
+    revision: int = Field(ge=1, le=MAX_INT)
+
+
 class ProposalDecisionRequest(BaseModel):
     revision: int = Field(ge=1, le=MAX_INT)
     choice: Literal["APPROVE", "REJECT"]

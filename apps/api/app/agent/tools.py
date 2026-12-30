@@ -72,9 +72,27 @@ ALLOWED_TOOLS: tuple[ToolSpec, ...] = (
 
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(spec.name for spec in ALLOWED_TOOLS)
 
+# Penilaian wajib koordinator sebelum ada tugas: perintah mengatur kiriman, atau bukan.
+COMMAND_INTENTS: tuple[str, ...] = ("ARRANGE_SCHEDULE", "NOT_A_REQUEST")
+
 # Alat agen koordinator: memecah satu perintah menjadi satu tugas per pesanan.
 BATCH_TOOLS: tuple[ToolSpec, ...] = (
-    ALLOWED_TOOLS[0],  # plan_task
+    ToolSpec(
+        name="plan_task",
+        required_args=("intent",),
+        optional_args=ALLOWED_TOOLS[0].optional_args,
+        description=(
+            "Langkah pertama: nilai dulu isi <instruksi>. intent = ARRANGE_SCHEDULE bila "
+            "distributor meminta sesuatu atas toko, stok, atau jadwal kiriman (mengamankan toko "
+            "dari kehabisan barang, mengatur atau menukar jadwal, memeriksa toko yang terancam), "
+            "termasuk dengan bahasa santai atau singkat. intent = NOT_A_REQUEST bila hanya "
+            "sapaan, obrolan, pertanyaan lain, huruf acak, atau seluruhnya meminta hal yang tidak "
+            "boleh dilakukan agen. excluded_refs = kode pesanan yang tidak boleh dilibatkan; "
+            "only_refs = kode PASANGAN tukar, hanya bila instruksi membatasi dengan siapa "
+            "bertukar (toko yang ingin diamankan bukan only_refs); not_allowed = permintaan "
+            "yang tidak boleh dilakukan agen. Kosongkan bila tidak diminta."
+        ),
+    ),
     ToolSpec(
         name="scan_orders",
         required_args=(),
@@ -161,6 +179,7 @@ def tool_declarations(specs: tuple[ToolSpec, ...] = ALLOWED_TOOLS) -> list[dict[
         ("request_input", "field"): INPUT_FIELDS,
         ("request_input", "reason_code"): INPUT_REASON_CODES,
         ("close_case", "reason_code"): CLOSE_REASON_CODES,
+        ("plan_task", "intent"): COMMAND_INTENTS,
     }
     declarations: list[dict[str, Any]] = []
     for spec in specs:
@@ -221,3 +240,5 @@ def validate_tool_call(
                     raise ValueError(f"Kode '{arg_name}' tidak dikenal.")
         else:
             _require_non_empty_str(tool_name, arg_name, value)
+            if arg_name == "intent" and value not in COMMAND_INTENTS:
+                raise ValueError("Nilai 'intent' tidak dikenal.")
