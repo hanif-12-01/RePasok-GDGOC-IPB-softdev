@@ -55,6 +55,33 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class GoogleAccount(Base):
+    """Pendaftar Gmail; setelah disetujui ditautkan ke akun toko (`user_id`)."""
+
+    __tablename__ = "google_accounts"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    google_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    full_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    distributor_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    store_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("google_sub", name="uq_google_accounts_google_sub"),
+        CheckConstraint("status IN ('PENDING', 'APPROVED', 'REJECTED')", name="valid_status"),
+        CheckConstraint(
+            "status <> 'APPROVED' OR (user_id IS NOT NULL AND store_id IS NOT NULL)",
+            name="approved_has_store",
+        ),
+    )
+
+
 class Membership(Base):
     __tablename__ = "memberships"
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddOrderForms } from "@/components/AddOrderForms";
 import { CommandCard } from "@/components/CommandCard";
+import { GoogleAccounts } from "@/components/GoogleAccounts";
 import { ErrorNotice } from "@/components/Notice";
 import { OrderPanel, orderState } from "@/components/OrderPanel";
 import { ProtectedPage } from "@/components/ProtectedPage";
@@ -19,6 +20,7 @@ import { ORDER_STATUS_LABELS, RISK_TEXT } from "@/lib/labels";
 import type {
   BatchOrderFlag,
   DistributorImpact,
+  GoogleAccount,
   ItemList,
   Order,
   OrderRisks,
@@ -83,6 +85,7 @@ function Queue() {
   const stores = useResource<ItemList<StoreItem>>("/stores");
   const proposals = useResource<ItemList<ProposalListItem>>("/proposals");
   const risks = useResource<OrderRisks>("/orders/risks");
+  const accounts = useResource<ItemList<GoogleAccount>>("/google-accounts");
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
@@ -100,6 +103,7 @@ function Queue() {
       stores.reload(),
       proposals.reload(),
       risks.reload(),
+      accounts.reload(),
     ]);
     return results.every(Boolean);
   }
@@ -181,6 +185,12 @@ function Queue() {
       <CommandCard risks={risks.data?.items ?? null} />
       <ErrorNotice error={risks.error} onRetry={() => void risks.reload()} />
       <Todo items={turn} />
+      <GoogleAccounts
+        accounts={accounts.data?.items ?? []}
+        storeIds={stores.data?.items.map((s) => s.store_id) ?? []}
+        reload={accounts.reload}
+      />
+      <ErrorNotice error={accounts.error} onRetry={() => void accounts.reload()} />
 
       <section aria-labelledby="judul-papan">
         <div className="toolbar">

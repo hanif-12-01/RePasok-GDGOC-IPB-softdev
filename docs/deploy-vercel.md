@@ -67,6 +67,8 @@ Impor repo, atur **Root Directory** ke `apps/api`, lalu isi variabel lingkungan:
 | `ALLOWED_ORIGINS` | alamat HTTPS proyek `web` (diisi setelah langkah 6) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | kunci dan nama model |
 
+`GOOGLE_CLIENT_ID` opsional; lihat [Masuk dengan Google](#masuk-dengan-google-opsional).
+
 Jangan isi `MIGRATION_DATABASE_URL` di Vercel. Pengaturan wilayah dan batas waktu sudah ada di [apps/api/vercel.json](../apps/api/vercel.json).
 
 ### 6. Proyek Vercel untuk `web`
@@ -84,6 +86,17 @@ Impor repo yang sama sekali lagi, atur **Root Directory** ke `apps/web`, dan isi
 Lalu jalankan satu analisis dengan akun demo. Akun: `distributor`, `toko_a`, `toko_b`, `toko_c`.
 
 **Memperbarui situs yang sudah terpasang ke versi dengan perintah banyak pesanan (migrasi `0005`):** jalankan tugas **siapkan** dengan kode versi baru *sebelum* atau tepat saat kode itu dipasang, karena API baru membaca kolom yang belum ada di database lama. Setelah itu jalankan **reset** agar Toko G dan akunnya ada.
+
+## Masuk dengan Google (opsional)
+
+Tanpa `GOOGLE_CLIENT_ID`, halaman masuk hanya menampilkan nama pengguna dan kata sandi.
+
+1. Versi ini menambah tabel (migrasi `0006`): jalankan tugas **siapkan** dengan kode baru sebelum atau tepat saat kode itu dipasang.
+2. Di [Google Cloud Console](https://console.cloud.google.com/auth/clients), buat proyek, isi layar izin (nama aplikasi dan email bantuan), lalu **Publish app** agar semua akun Gmail bisa memakainya. Aplikasi hanya meminta nama dan email.
+3. Buat **OAuth client** berjenis **Web application**. Isi **Authorized JavaScript origins** dengan alamat proyek `web` dan `http://localhost:3000`. Redirect URI tidak diperlukan.
+4. Salin **Client ID** ke variabel `GOOGLE_CLIENT_ID` proyek `api`, lalu bangun ulang `api`. Client secret tidak dipakai.
+
+Pendaftar baru menunggu sampai admin gudang menyetujui dan memilih toko di layar **Antrean**. Akun demo dengan kata sandi tetap berlaku.
 
 ## Reset data demo
 

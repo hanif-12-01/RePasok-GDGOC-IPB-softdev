@@ -101,5 +101,10 @@ export function useAction(onConflict?: () => Promise<boolean>) {
     }
   }
 
-  return { busy, error, notice, run };
+  const clear = useCallback(() => {
+    setError(null);
+    setNotice(null);
+  }, []);
+
+  return { busy, error, notice, run, clear };
 }

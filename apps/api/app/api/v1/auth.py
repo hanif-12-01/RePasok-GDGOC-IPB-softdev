@@ -13,6 +13,7 @@ from app.api.deps import SESSION_COOKIE, require_csrf, require_session_actor
 from app.api.errors import ApiError, rate_limited
 from app.config import get_settings
 from app.db import get_api_session
+from app.models.entities import Membership
 from app.schemas.contracts import AuthResponse, LoginRequest
 from app.services.auth import (
     SESSION_TTL,
@@ -46,6 +47,11 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     if membership is None:
         raise ApiError(401, "INVALID_CREDENTIALS", "Nama pengguna atau kata sandi salah.")
     login_limiter.reset(payload.username)
+    return start_session(db, request, response, membership)
+
+
+def start_session(db: Session, request: Request, response: Response, membership: Membership) -> AuthResponse:
+    """Ganti sesi lama peramban ini dengan sesi baru, pasang cookie, lalu commit."""
     previous = request.cookies.get(SESSION_COOKIE)
     if previous:
         delete_session_by_token(db, previous)

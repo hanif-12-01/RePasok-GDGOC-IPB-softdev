@@ -56,6 +56,7 @@ Data demo memuat tujuh toko. Selain B dan C, Toko D juga aman tetapi manfaatnya 
 | Satu perintah, banyak pesanan | Distributor menulis satu perintah; agen memilih pesanan yang terancam, mengerjakannya satu per satu, dan tidak memakai toko pasangan yang sama dua kali. |
 | Persetujuan | Kedua toko memberi keputusan sendiri; distributor mengesahkan pertukaran. |
 | Riwayat | Data yang dipakai, alat yang dipanggil, alasan berhenti, serta jadwal sebelum dan sesudah perubahan dapat diperiksa. |
+| Masuk dengan Google | Opsional. Pendaftar Gmail menunggu; admin gudang menyetujui dan menentukan tokonya, atau mencabut aksesnya. |
 
 Setiap pihak hanya melihat keputusan yang perlu diambil dan dampaknya bagi dirinya. Stok rinci hanya terlihat oleh toko pemiliknya.
 
@@ -180,6 +181,7 @@ Semua contoh ada di [.env.example](.env.example).
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL` | Database untuk API |
 | `WORKER_DB_PASSWORD`, `WORKER_DATABASE_URL` | Role pekerja dengan hak terbatas |
 | `SESSION_SECRET`, `ALLOWED_ORIGINS` | Sesi dan CORS |
+| `GOOGLE_CLIENT_ID` | Opsional: mengaktifkan "Masuk dengan Google" ([cara membuatnya](docs/deploy-vercel.md#masuk-dengan-google-opsional)) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Hanya untuk proses `worker` (atau `api` bila `AGENT_ON_DEMAND=true`) |
 | `AGENT_ON_DEMAND` | `true` hanya di server tanpa proses pekerja ([Vercel + Supabase](docs/deploy-vercel.md)) |
 | `DEFAULT_TIMEZONE`, `POLICY_VERSION` | Tanggal lokal dan versi aturan |

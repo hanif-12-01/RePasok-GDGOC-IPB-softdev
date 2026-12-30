@@ -51,6 +51,44 @@ class AuthResponse(BaseModel):
     csrf_token: str
 
 
+# --- Masuk dengan Google ---
+
+GoogleAccountStatus = Literal["PENDING", "APPROVED", "REJECTED"]
+
+
+class GoogleConfigResponse(BaseModel):
+    enabled: bool
+    client_id: str | None
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(min_length=1, max_length=4096)
+    intent: Literal["login", "register"]
+
+
+class GoogleAuthResponse(BaseModel):
+    status: Literal["SIGNED_IN", "PENDING"]
+    email: str
+    session: AuthResponse | None = None
+
+
+class GoogleAccountItem(BaseModel):
+    id: str
+    email: str
+    full_name: str | None
+    status: GoogleAccountStatus
+    store_id: str | None
+    created_at: datetime
+
+
+class GoogleAccountListResponse(BaseModel):
+    items: list[GoogleAccountItem]
+
+
+class GoogleAccountApproveRequest(BaseModel):
+    store_id: Str64
+
+
 # --- Stok ---
 
 

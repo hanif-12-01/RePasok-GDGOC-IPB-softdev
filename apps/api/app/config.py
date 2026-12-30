@@ -29,6 +29,8 @@ class Settings:
     gemini_model: str
     # `api` menjalankan agen sendiri saat diminta, untuk server tanpa pekerja terus-menerus.
     agent_on_demand: bool
+    # Client ID OAuth Google (nilai publik). Kosong = masuk dengan Google dimatikan.
+    google_client_id: str | None = None
 
 
 def _parse_bool(raw: str | None, default: bool = False) -> bool:
@@ -59,4 +61,5 @@ def get_settings() -> Settings:
         # Dipilih dari uji langsung 25 Des 2026: model Flash yang lebih besar kehabisan 60 detik.
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         agent_on_demand=_parse_bool(os.getenv("AGENT_ON_DEMAND"), default=False),
+        google_client_id=(os.getenv("GOOGLE_CLIENT_ID") or "").strip() or None,
     )

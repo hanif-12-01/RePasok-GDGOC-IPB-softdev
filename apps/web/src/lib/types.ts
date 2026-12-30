@@ -16,6 +16,26 @@ export interface Me {
   csrf_token: string;
 }
 
+export interface GoogleConfig {
+  enabled: boolean;
+  client_id: string | null;
+}
+
+export interface GoogleResult {
+  status: "SIGNED_IN" | "PENDING";
+  email: string;
+  session: Me | null;
+}
+
+export interface GoogleAccount {
+  id: string;
+  email: string;
+  full_name: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  store_id: string | null;
+  created_at: string;
+}
+
 export interface StockItem {
   id: string;
   store_id: string;
