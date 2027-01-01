@@ -8,6 +8,26 @@ RePasok *(sebelumnya TukarGiliran)*, *Collaborative Supply Scheduling*, adalah p
 
 Agen AI memeriksa kondisi stok dan jadwal, lalu menyimpulkan apa yang sebaiknya dilakukan. **Menukar jadwal hanyalah salah satu kemungkinan.** Toko dan distributor yang memutuskan; server memeriksa ulang sebelum jadwal diubah. Yang bertukar hanya giliran tiba, bukan barang antar toko.
 
+## Tampilan
+
+Situs: <https://repasok-web.vercel.app>
+
+![Halaman depan RePasok di laptop dan ponsel: kepulauan 3D berisi gudang distributor dan toko](docs/mockup/halaman-depan.webp)
+
+**Jadwal kiriman dan agen.** Distributor melihat kiriman tujuh hari, risiko tiap toko, dan meminta bantuan agen lewat percakapan.
+
+![Papan jadwal kiriman di laptop dan percakapan dengan agen di ponsel](docs/mockup/jadwal-dan-agen.webp)
+
+**Persetujuan.** Jadwal tidak berubah sebelum kedua toko setuju dan distributor mengesahkan.
+
+![Distributor meninjau usulan, dan toko menjawab usulan di ponsel](docs/mockup/persetujuan.webp)
+
+**Riwayat keputusan.** Setiap langkah tercatat, lengkap dengan pelakunya.
+
+![Riwayat keputusan di laptop dan ponsel](docs/mockup/riwayat.webp)
+
+Layar aplikasi memakai data contoh, dan jawaban agen pada gambar berasal dari model tiruan, bukan Gemini.
+
 ## Lima Hasil Analisis
 
 | Hasil | Kapan | Di API |
