@@ -315,12 +315,11 @@ test("percakapan menjawab dari data, mengingat, dan draf bisa dibuang di situ", 
   await expect(answer).toContainText("Toko A dan Toko C bertukar, keduanya aman", { timeout: 20_000 });
   await expect(answer).toContainText("Menukar Toko A dan Toko F tidak aman");
   await expect(answer.getByText("Menghitung 2 kemungkinan")).toBeVisible();
-  await expect(distributor.locator(".threat")).toContainText(/Habis \d+ \w+, kurang 3 hari/);
-  // Stok cukup belum tentu muat di gudang: diperingatkan di samping chat, di papan, dan oleh agen.
-  await expect(distributor.locator(".threat-full")).toContainText("4 gudang kepenuhan");
+  // Stok cukup belum tentu muat di gudang: diperingatkan di ringkasan, di papan, dan oleh agen.
+  await expect(distributor.getByRole("button", { name: "Gudang kepenuhan (4)" })).toBeVisible();
+  await expect(distributor.locator(".lane", { hasText: "PO-A" })).toContainText(/Habis \d+ \w+/);
   await expect(distributor.locator(".lane", { hasText: "PO-B" })).toContainText("Gudang kepenuhan");
-  await distributor.getByRole("button", { name: "Tanya agen" }).click();
-  await distributor.getByRole("button", { name: "Kirim", exact: true }).click();
+  await say("Gudang toko mana yang akan kepenuhan?");
   await expect(answer).toContainText("Gudang yang akan kepenuhan: Toko B", { timeout: 20_000 });
   await check(distributor, "chat-berlapis");
   await expect(chat.locator(".chat-draft")).toHaveCount(0); // bertanya tidak membuat draf
@@ -336,7 +335,9 @@ test("percakapan menjawab dari data, mengingat, dan draf bisa dibuang di situ", 
   await expect(answer).toContainText("Toko A tukar dengan Toko B: draf dibuang", { timeout: 20_000 });
 
   await distributor.reload(); // percakapan tersimpan
-  await expect(chat.locator(".mine")).toHaveCount(6); // yang diingat agen: enam pesan terakhir
+  await expect(chat.locator(".mine")).toHaveCount(8);
+  await distributor.goto("/agen"); // layar penuh memuat percakapan yang sama
+  await expect(chat.locator(".mine")).toHaveCount(8);
   for (const [name, size] of [["hp", PHONE], ["sempit", { width: 320, height: 700 }]] as const) {
     await distributor.setViewportSize(size);
     await check(distributor, `${name}-chat`);
@@ -540,4 +541,140 @@ test("layar utama tidak melebar pada 320, 768, dan 1440 piksel", async ({ browse
   await check(toko, "lebar-320-toko-usulan");
   await toko.goto("/kondisi-toko");
   await check(toko, "lebar-320-kondisi-toko");
+});
+
+test("chat baru setelah login, percakapan lama tersimpan dan bisa dilanjutkan", async ({ browser }) => {
+  const page = await person(browser, "distributor");
+  const messages = page.getByRole("log").locator(".mine");
+  const archive = page.getByRole("region", { name: "Riwayat percakapan" });
+  const welcome = page.getByRole("heading", { name: "Apa yang ingin Anda atur?" });
+  const openHistory = () => page.getByRole("button", { name: "Riwayat percakapan" }).click();
+  const say = async (text: string, answer: string) => {
+    await page.getByLabel("Pesan untuk agen").fill(text);
+    await page.getByRole("button", { name: "Kirim", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText(answer, { timeout: 20_000 });
+  };
+  await page.getByRole("button", { name: "Risiko kehabisan (3)" }).click();
+  await expect(page.locator(".board li")).toHaveCount(3);
+  await page.getByRole("button", { name: "Gudang kepenuhan (4)" }).click();
+  await expect(page.locator(".board li")).toHaveCount(4);
+
+  await openHistory();
+  await expect(archive.getByText("Belum ada percakapan")).toBeVisible(); // percakapan kosong tidak didaftar
+  await openHistory();
+  await say("hai", "Saya membantu");
+  await page.getByRole("button", { name: "Chat baru" }).first().click();
+  await expect(welcome).toBeVisible();
+  await openHistory();
+  await expect(archive.getByRole("region", { name: "Hari ini" }).getByRole("listitem")).toHaveCount(1);
+  await archive.getByRole("button", { name: /^hai/ }).click();
+  await expect(messages).toHaveCount(1);
+
+  // Pindah menu dan muat ulang tidak mengganti percakapan; tulisan yang belum terkirim ikut bertahan.
+  await page.getByLabel("Pesan untuk agen").fill("belum jadi dikirim");
+  await page.getByRole("navigation").getByRole("link", { name: "Usulan" }).click();
+  await expect(page).toHaveURL("/usulan");
+  await page.goto("/agen");
+  await expect(messages).toHaveCount(1);
+  await expect(page.getByLabel("Pesan untuk agen")).toHaveValue("belum jadi dikirim");
+
+  await page.getByRole("button", { name: "Keluar" }).click();
+  await page.waitForURL("**/login");
+  await signIn(page, "distributor");
+  await expect(page).toHaveURL("/antrean");
+  await expect(welcome).toBeVisible();
+  await expect(messages).toHaveCount(0);
+  await expect(page.getByLabel("Pesan untuk agen")).toHaveValue("");
+  await openHistory();
+  await archive.getByRole("button", { name: /^hai/ }).click();
+  await expect(messages).toHaveCount(1);
+  await say("toko mana yang paling terancam?", "Yang paling terancam");
+  await page.reload();
+  await expect(messages).toHaveCount(2);
+});
+
+test("percakapan bisa dicari, diganti judulnya, dan dihapus tanpa menghapus usulannya", async ({ browser }) => {
+  const page = await person(browser, "distributor");
+  await page.goto("/agen");
+  const messages = page.getByRole("log").locator(".mine");
+  const archive = page.getByRole("region", { name: "Riwayat percakapan" });
+  const rows = archive.getByRole("region").getByRole("listitem");
+  for (const [text, answer] of [
+    ["Amankan Toko A saja", "Saya menyiapkan 1 draf"],
+    ["toko mana yang paling terancam?", "Yang paling terancam"],
+  ]) {
+    await page.getByRole("button", { name: "Chat baru" }).first().click();
+    await page.getByLabel("Pesan untuk agen").fill(text);
+    await page.getByLabel("Pesan untuk agen").press("Enter");
+    await expect(page.getByRole("log")).toContainText(answer, { timeout: 30_000 });
+  }
+  await expect(rows).toHaveCount(2);
+
+  await archive.getByLabel("Cari percakapan").fill("amankan");
+  await expect(rows).toHaveCount(1);
+  await archive.getByLabel("Cari percakapan").fill("tidak ada ini");
+  await expect(archive.getByText("Tidak ada judul yang memuat")).toBeVisible();
+  await archive.getByLabel("Cari percakapan").fill("");
+
+  await archive.getByRole("button", { name: "Ganti judul Amankan Toko A saja" }).click();
+  await archive.getByLabel("Judul baru untuk Amankan Toko A saja").fill("Urusan Toko A");
+  await archive.getByRole("button", { name: "Simpan judul" }).click();
+  await expect(archive.getByRole("button", { name: /^Urusan Toko A/ })).toBeVisible();
+  await page.reload();
+  await archive.getByRole("button", { name: /^Urusan Toko A/ }).click();
+  await expect(messages).toHaveText([/^Amankan Toko A saja/]);
+
+  await archive.getByRole("button", { name: "Hapus Urusan Toko A" }).click();
+  await archive.getByRole("button", { name: "Batal" }).click();
+  await archive.getByRole("button", { name: "Hapus Urusan Toko A" }).click();
+  await archive.getByRole("button", { name: "Ya, hapus" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(messages).toHaveCount(0); // yang sedang dibuka dihapus: mulai percakapan kosong
+  await page.goto("/usulan");
+  await expect(page.locator("main")).toContainText("Toko A"); // drafnya tetap ada
+  await check(page, "usulan-setelah-hapus-chat");
+});
+
+test("pesan yang gagal terkirim tidak hilang dan bisa dikirim ulang", async ({ browser }) => {
+  const page = await person(browser, "distributor");
+  const messages = page.getByRole("log").locator(".mine");
+  await page.route("**/api/v1/batches", (route) => route.abort());
+  await page.getByLabel("Pesan untuk agen").fill("toko mana yang paling terancam?");
+  await page.getByRole("button", { name: "Kirim", exact: true }).click();
+  await expect(page.getByText(/^Belum terkirim\./)).toBeVisible();
+  await expect(messages).toHaveText([/^toko mana yang paling terancam\?/]);
+  await check(page, "chat-gagal-kirim");
+  await page.unroute("**/api/v1/batches");
+  await page.getByRole("button", { name: "Kirim ulang" }).click();
+  await expect(page.getByRole("log")).toContainText("Yang paling terancam", { timeout: 20_000 });
+  await expect(messages).toHaveCount(1);
+  await page.reload();
+  await expect(messages).toHaveCount(1); // tidak terkirim dua kali
+});
+
+test("tanya agen dari rincian pesanan, di layar lebar dan di ponsel", async ({ browser }) => {
+  const page = await person(browser, "distributor", { width: 1440, height: 900 });
+  const box = page.getByLabel("Pesan untuk agen");
+  await orderRow(page, "PO-A").click();
+  await page.getByRole("button", { name: /^Tanya agen/ }).click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(/Toko A/);
+  await expect(page).toHaveURL("/antrean");
+
+  await box.fill("");
+  await page.setViewportSize(PHONE);
+  await expect(box).toBeHidden();
+  await page.getByRole("button", { name: /^Tanya agen/ }).click();
+  await expect(page).toHaveURL("/agen");
+  await expect(box).toHaveValue(/Toko A/);
+  await check(page, "hp-agen-dari-pesanan");
+  await expect(box).toHaveAttribute("maxlength", "500");
+});
+
+test("toko tidak bisa memakai agen atau membaca percakapan", async ({ browser }) => {
+  const toko = await person(browser, "toko_a", PHONE);
+  await expect(toko.getByRole("navigation").getByRole("link", { name: "Agen" })).toHaveCount(0);
+  await toko.goto("/agen");
+  await expect(toko.getByLabel("Pesan untuk agen")).toHaveCount(0);
+  expect((await toko.request.get("/api/v1/conversations")).status()).toBe(403);
 });

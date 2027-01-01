@@ -1,262 +1,182 @@
-import { readFileSync } from "node:fs";
-// Bagian di bawah hero: demo (masalah dan cara kerja), ruang kerja, dan jalan ke halaman masuk.
+// Cerita enam langkah, manfaat, layar aplikasi, dan jalan ke halaman masuk.
 // Halaman ini hanya menjelaskan. Alur persetujuan dijalankan di aplikasi dan diuji di operasional.spec.ts.
-import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
 
-const tour = (page: Page) => page.locator("#cara-kerja");
-const scene = (page: Page, id: string) => page.locator(`${id} div[data-turn]`);
+import { active, at, noOverflow, open, pin, stage, story, storyTo } from "./landing.helper";
 
-const panel = (page: Page) => page.locator("#cara-kerja [data-step]");
-const LAST = ["0.4", "1.8", "2.5", "3.4"]; // langkah.adegan terakhir
-const STEPS = ["masalah", "cari pasangan", "uji rencana", "ajukan"];
-const at = (page: Page) => panel(page).evaluate((el) => `${el.dataset.step}.${el.dataset.beat}`);
+const LAST = ["0.1", "1.4", "2.4", "3.1", "4.0", "5.6"]; // langkah.adegan terakhir
+const TITLES = [
+  "Satu gudang, dua toko, dua tanggal kirim.",
+  "Toko A kehabisan. Toko B kebanyakan.",
+  "Agen memeriksa semua kemungkinan.",
+  "Agen mengusulkan tukar tanggal.",
+  "Keputusannya tetap di tangan manusia.",
+  "Kedua toko aman selama seminggu.",
+];
 
-/** Gulirkan halaman ke satu proses: `far` 0 baru masuk, 1 selesai. */
-async function storyTo(page: Page, step: number, far = 0.95) {
-  await page.locator("#cara-kerja ol > li").nth(step).evaluate((item, far) => {
-    const block = item.firstElementChild as HTMLElement;
-    const top = parseFloat(getComputedStyle(block).scrollMarginTop) || 73;
-    const span = (item as HTMLElement).offsetHeight - block.offsetHeight || (window.innerHeight - top) * 0.3;
-    window.scrollTo({ top: item.getBoundingClientRect().top + window.scrollY - top + span * far, behavior: "instant" });
-  }, far);
-}
-
-async function open(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  await page.goto("/");
-  return errors;
-}
-
-test("demo langkah 1: stok kedua toko terbaca sekali pandang, tanpa foto stok", async ({ page }) => {
-  await open(page);
-  await storyTo(page, 0);
-  const days = (shop: string) => tour(page).getByRole("group", { name: `Stok akhir hari Toko ${shop}` });
-  await expect(days("A")).toContainText("kurang 12 unit");
-  await expect(days("A").locator("b")).toHaveText(["8", "4", "0", "0", "0", "20", "16"]);
-  await expect(days("B")).toContainText("lebih 6 unit dari isi rak");
-  await expect(days("B").locator("b")).toHaveText(["28", "46", "44", "42", "40", "38", "36"]);
-  await expect(tour(page).getByText("Kiriman keduanya sama: 20 unit dari satu distributor.")).toBeVisible();
-  await expect(page.locator('img[src*="/landing/foto/"], img[srcset*="/landing/foto/"]')).toHaveCount(0);
-});
-
-for (const [width, height] of [[390, 664], [390, 844], [768, 700], [920, 700], [1024, 768], [1280, 620], [1366, 650], [1440, 900], [1920, 950]] as const)
-  test(`${width}x${height}: panggung memenuhi layar; tiap penjelasan, ruang kerja, dan penutup muat`, async ({ page }) => {
+for (const [width, height] of [[1024, 768], [1280, 640], [1366, 768], [1440, 900], [1920, 950]] as const)
+  test(`${width}x${height}: selama ditahan, tiap langkah terlihat utuh di bawah header`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
-    const wide = width > 760;
-    const pinned = wide ? height >= 600 : height >= 760;
-    for (const [i, name] of STEPS.entries()) {
+    for (const [i, title] of TITLES.entries()) {
       await storyTo(page, i);
-      await expect.poll(() => at(page), { message: name }).toBe(LAST[i]);
-      const stage = (await panel(page).locator("[data-stage-3d]").boundingBox())!;
-      const full = await page.evaluate(() => document.documentElement.clientWidth);
-      expect(Math.round(stage.x + stage.width), "panggung sampai tepi kanan").toBe(full);
-      if (wide) {
-        expect(Math.round(stage.height), "panggung setinggi layar di bawah header").toBe(height - 73);
-        expect(stage.x, "panggung di sebelah kanan penjelasan").toBeGreaterThan(300);
-      }
-      if (!pinned) continue;
-      // selama ditahan, seluruh isi penjelasannya terlihat
-      const low = await panel(page)
-        .locator("ol > li")
-        .nth(i)
-        .evaluate((item) => item.firstElementChild!.lastElementChild!.getBoundingClientRect().bottom);
-      expect(low, `isi penjelasan ${name}`).toBeLessThanOrEqual(height);
-    }
-    const tall = (id: string) => page.locator(id).evaluate((el) => Math.round(el.getBoundingClientRect().height));
-    // tiap akun punya panelnya sendiri yang muat satu layar; di ponsel panelnya boleh lebih tinggi
-    if (width > 600)
-      for (const panelHeight of await page.locator("#ruang-kerja li").evaluateAll((items) => items.map((li) => li.getBoundingClientRect().height)))
-        expect(panelHeight, "panel ruang kerja").toBeLessThanOrEqual(height - 72);
-    if (!wide && height < 720) return; // ponsel pendek: gambar penutup tetap besar, jadi boleh lewat sedikit
-    const last = (await tall("section[aria-labelledby=judul-penutup]")) + (await tall("footer"));
-    expect(last, "penutup dan kaki halaman").toBeLessThanOrEqual(height - 72);
-  });
-
-for (const [width, height] of [[360, 640], [360, 740], [761, 700], [920, 700], [1024, 768], [1200, 700]] as const)
-  test(`${width}x${height}: tidak ada isi demo yang keluar dari kotaknya`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await open(page);
-    for (const [i, name] of STEPS.entries()) {
-      await storyTo(page, i);
-      await expect.poll(() => at(page)).toBe(LAST[i]);
-      const spill = await page.locator("#cara-kerja").evaluate((root) =>
-        [...root.querySelectorAll<HTMLElement>("h3, p, li, th, td, table, strong, [class*=strip]")]
-          // label di atas model 3D memang mengambang, bukan isi kotak
-          .filter((el) => !el.closest("[class*=frame]"))
-          .filter((el) => el.clientWidth > 1 && el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
-          .map((el) => el.textContent?.trim().slice(0, 24)),
-      );
-      expect(spill, name).toEqual([]);
-    }
-  });
-
-// ukuran ponsel dengan bilah alamat: pendek, jadi penjelasannya tidak menempel
-for (const [width, height] of [[360, 640], [390, 664], [395, 700], [412, 915]] as const)
-  test(`${width}x${height}: di ponsel tidak ada yang menumpuk`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await open(page);
-    const clash = () =>
-      page.evaluate(() => {
-        const box = (el: Element) => el.getBoundingClientRect();
-        const found: string[] = [];
-        document.querySelectorAll("#cara-kerja ol > li").forEach((li, i) => {
-          if (box(li.firstElementChild!).bottom > box(li).bottom + 1) found.push(`penjelasan ${i + 1} keluar dari tempatnya`);
-          if (box(li.firstElementChild!).top < box(li).top - 1) found.push(`penjelasan ${i + 1} naik ke atas tempatnya`);
-        });
-        const [a, b] = [...document.querySelectorAll("#ruang-kerja li")].map(box);
-        if (b.top < a.bottom) found.push("kedua ruang kerja tidak tersusun ke bawah");
-        if (b.right > document.documentElement.clientWidth) found.push("ruang kerja keluar layar");
-        return found;
+      await expect.poll(() => at(page), { message: title }).toBe(LAST[i]);
+      await expect(active(page).getByRole("heading")).toHaveText(title);
+      const [top, bottom] = await active(page).evaluate((li) => {
+        const parts = [...li.firstElementChild!.children].map((el) => el.getBoundingClientRect());
+        return [Math.min(...parts.map((box) => box.top)), Math.max(...parts.map((box) => box.bottom))];
       });
-    for (const i of STEPS.keys()) {
-      await storyTo(page, i);
-      expect(await clash()).toEqual([]);
+      expect(top, `${title} di bawah header`).toBeGreaterThanOrEqual(72);
+      expect(bottom, `${title} muat`).toBeLessThanOrEqual(height);
+      expect(Math.round((await stage(page).boundingBox())!.y), "panggung tetap di tempat").toBe(73);
     }
-    await page.locator("#ruang-kerja").scrollIntoViewIfNeeded();
-    expect(await clash()).toEqual([]);
   });
 
-test.describe("V04 cerita demo mengikuti guliran ke bawah", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-  });
-
-  test("dari masalah sampai berhasil diajukan, maju dan mundur, panggung tetap di tempat", async ({ page }) => {
+for (const [width, height] of [[320, 640], [360, 740], [390, 664], [412, 915], [768, 1024], [900, 700], [1024, 768], [1280, 640]] as const)
+  test(`${width}x${height}: tidak ada isi cerita yang keluar dari kotaknya atau bertumpuk`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
     await open(page);
-    const title = tour(page).locator("li[data-active=true] h3");
-    await expect(tour(page).locator("ol h3")).toHaveCount(4);
-    await expect(tour(page).getByRole("group", { name: "Langkah demo" })).toHaveCount(0);
-    await expect(tour(page).getByText(/draf/i)).toHaveCount(0);
+    for (const [i, title] of TITLES.entries()) {
+      await storyTo(page, i, 0.9);
+      await expect(active(page).getByRole("heading")).toHaveText(title);
+      const found = await story(page).evaluate((root) => {
+        const spill = [...root.querySelectorAll<HTMLElement>("h3, p, li, th, td, table, strong, button, dd, dt")]
+          .filter((el) => el.clientWidth > 1 && el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => `melebar: ${el.textContent?.trim().slice(0, 30)}`);
+        const items = [...root.querySelectorAll("li[data-active]")].map((li) => [li, li.firstElementChild!].map((el) => el.getBoundingClientRect()));
+        const loose = items.filter(([item, block]) => block.top < item.top - 1 || block.bottom > item.bottom + 1).map(() => "keluar dari tempatnya");
+        return [...spill, ...loose];
+      });
+      expect(found, title).toEqual([]);
+    }
+    await noOverflow(page);
+  });
 
+test.describe("V04 cerita mengikuti guliran", () => {
+  test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1440, height: 900 }));
+
+  test("maju tanpa meloncat, angkanya dari simulator, dan bisa kembali", async ({ page }) => {
+    await open(page);
     const seen: string[] = [];
-    for (let step = 0; step < 4; step++)
+    for (const step of TITLES.keys())
       for (const far of [0, 0.25, 0.5, 0.75, 1]) {
         await storyTo(page, step, far);
         await page.waitForTimeout(60);
         seen.push(await at(page));
-        expect(Math.round((await panel(page).locator("[data-stage-3d]").boundingBox())!.y)).toBe(73);
       }
-    // adegannya tidak pernah meloncat mundur saat digulir ke bawah, dan tiap proses sampai selesai
     expect(seen).toEqual([...seen].sort());
     for (const last of LAST) expect(seen).toContain(last);
 
-    await storyTo(page, 0, 0);
-    await expect(title).toHaveText("Rak Toko A kosong sebelum kirimannya tiba.");
-    await expect(tour(page).getByText("Hari ke-1", { exact: true })).toBeVisible();
     await storyTo(page, 1);
-    await expect(tour(page).locator("li[data-match=true]")).toHaveCount(2);
-    await storyTo(page, 3, 0);
-    await expect(title).toHaveText("Usulan dikirim ke kedua toko.");
+    const days = (shop: string) => active(page).getByRole("group", { name: `Stok akhir hari Toko ${shop}` });
+    await expect(days("A").locator("b")).toHaveText(["8", "4", "0", "0", "0", "20", "16"]);
+    await expect(days("B").locator("b")).toHaveText(["28", "46", "44", "42", "40", "38", "36"]);
+    await expect(days("A")).toContainText("Rak kosong");
+    await storyTo(page, 1, 0.35);
+    await expect(days("B")).toContainText(/Lebih [246] unit dari isi rak/);
+    await expect(pin(page, "B")).toContainText(/Lebih [246] unit/);
+    await storyTo(page, 2);
+    await expect(active(page).locator("li[data-state=next]")).toHaveCount(0);
+    await expect(pin(page, "B")).toContainText("Dipilih");
     await storyTo(page, 3);
-    await expect(title).toHaveText("Usulan berhasil diajukan.");
-    await expect(tour(page).locator("li[data-done=true]")).toHaveText(["Toko ASetuju", "Toko BSetuju", "DistributorDisahkan"]);
-    await storyTo(page, 0, 0.5);
-    await expect(title).toHaveText("Rak Toko A kosong sebelum kirimannya tiba.");
+    await expect(active(page)).toContainText("Toko AHari ke-6Hari ke-2");
+    await expect(active(page)).toContainText("Toko BHari ke-2Hari ke-6");
   });
 
-  test("model 3D: rak A mengosong, lalu truk baru berangkat setelah semua setuju", async ({ page }) => {
+  test("pengunjung memutuskan sendiri: satu penolakan menghentikan, semua setuju memberlakukan", async ({ page }) => {
     await open(page);
-    await storyTo(page, 0, 0);
-    const model = scene(page, "#cara-kerja");
-    await expect(model).toHaveAttribute("data-cartons", /^A:[1-9]/, { timeout: 20_000 });
-    await storyTo(page, 0);
-    await expect(model).toHaveAttribute("data-cartons", /^A:0 B:\d+/);
-    await storyTo(page, 3, 0.5);
-    const parked = await model.getAttribute("data-van");
-    await page.waitForTimeout(800);
-    expect(await model.getAttribute("data-van")).toBe(parked);
-    await storyTo(page, 3);
-    await expect.poll(() => model.getAttribute("data-van"), { timeout: 10_000 }).toMatch(/^-4\.60 /);
-    await storyTo(page, 3, 0.5);
-    await expect.poll(() => model.getAttribute("data-van")).toBe(parked);
+    await storyTo(page, 4);
+    const choose = active(page);
+    await expect(choose).toContainText("Anda sebagai Toko A.");
+    await choose.getByRole("button", { name: "Setujui" }).click();
+    await expect(choose).toContainText("Anda sebagai Toko B.");
+    await choose.getByRole("button", { name: "Tolak" }).click();
+    await expect(choose).toContainText("Toko B menolak. Usulan berhenti dan jadwal awal tetap dipakai.");
+    await expect(choose.locator("li").nth(2)).toContainText("Tidak dimintai");
+    await storyTo(page, 5);
+    await expect(active(page).getByRole("heading")).toHaveText("Ditolak, jadi jadwal awal tetap.");
+    await expect(active(page).locator("dd")).toHaveText(["12 unit", "6 unit"]);
+
+    await storyTo(page, 4);
+    await choose.getByRole("button", { name: "Ulangi" }).click();
+    await choose.getByRole("button", { name: "Setujui" }).click();
+    await choose.getByRole("button", { name: "Setujui" }).click();
+    await expect(choose).toContainText("Anda sebagai Distributor.");
+    await choose.getByRole("button", { name: "Sahkan" }).click();
+    await expect(choose).toContainText("Jadwal baru berlaku.");
+    await storyTo(page, 5);
+    await expect(active(page).getByRole("heading")).toHaveText(TITLES[5]);
+    await expect(active(page).locator("dd")).toHaveText(["0 unit", "0 unit"]);
+    await active(page).getByRole("button", { name: "Ditolak" }).click();
+    await expect(active(page).locator("dd")).toHaveText(["12 unit", "6 unit"]);
   });
 });
 
-test("ruang kerja: layar desktop dan HP kedua akun termuat dan peran dijelaskan terpisah", async ({ page }) => {
+test("layar aplikasi: tiap tab memuat gambar komputer dan ponsel, tombol panah berpindah tab", async ({ page }) => {
   await open(page);
-  const spaces = page.locator("#ruang-kerja li");
-  await expect(spaces.getByRole("heading")).toHaveText(["Akun admin gudang", "Akun toko"]);
-  await expect(spaces.getByRole("img")).toHaveCount(4);
-  for (const picture of await spaces.getByRole("img").all()) {
-    await picture.scrollIntoViewIfNeeded();
-    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const part = page.locator("#aplikasi");
+  await part.scrollIntoViewIfNeeded();
+  const tabs = part.getByRole("tab");
+  await expect(tabs).toHaveText(["Papan jadwal", "Agen", "Usulan", "Persetujuan toko", "Riwayat"]);
+  await tabs.first().focus();
+  for (const name of ["Papan jadwal", "Agen", "Usulan", "Persetujuan toko", "Riwayat"]) {
+    await expect(part.getByRole("tab", { selected: true })).toHaveText(name);
+    await expect(part.getByRole("tab", { selected: true })).toBeFocused();
+    const pictures = part.getByRole("tabpanel").getByRole("img");
+    await expect(pictures).toHaveCount(2);
+    for (const picture of await pictures.all())
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowRight");
   }
 });
 
-test.describe("V13 papan ketik, gerak dikurangi, dan layar kecil", () => {
-  test("gerak dikurangi: tiap proses langsung tampil dengan hasilnya", async ({ page }) => {
+test.describe("V13 gerak dikurangi dan layar kecil", () => {
+  test("gerak dikurangi: tiap langkah langsung tampil dengan hasilnya", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
-    await storyTo(page, 3, 0);
-    await expect.poll(() => at(page)).toBe(LAST[3]);
-    await expect(tour(page).locator("li[data-active=true] h3")).toHaveText("Usulan berhasil diajukan.");
-    await storyTo(page, 0, 0);
-    await expect(tour(page).getByRole("group", { name: "Stok akhir hari Toko A" })).toBeVisible();
+    for (const i of TITLES.keys()) {
+      await storyTo(page, i, 0);
+      await expect.poll(() => at(page)).toBe(LAST[i]);
+    }
   });
 
   for (const [width, height] of [[1440, 900], [1366, 768], [768, 1024], [390, 844], [320, 640]] as const)
     test(`${width}x${height}: tanpa gulir mendatar, target sentuh cukup besar`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-      const small = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>("main button, header a, footer a, main a, summary")]
-          // tautan di dalam kalimat dikecualikan, sama seperti WCAG 2.5.8 (inline)
-          .filter((el) => el.checkVisibility() && !el.closest("nextjs-portal") && !el.matches("footer p a"))
-          .map((el) => {
-            // label toko memperluas area sentuhnya dengan ::after
-            const { width, height } = el.getBoundingClientRect();
-            const extra = getComputedStyle(el, "::after");
-            const grow = (side: "top" | "left") => (extra.content === "none" ? 0 : Math.max(0, -2 * parseFloat(extra[side]) || 0));
-            return { name: el.textContent, box: { width: width + grow("left"), height: height + grow("top") } };
-          })
-          .filter(({ box }) => box.width > 1 && (box.height < 43.5 || box.width < 32))
-          .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
-      );
-      expect(small).toEqual([]);
+      await noOverflow(page);
+      for (const i of [-1, 4, 5]) {
+        if (i >= 0) await storyTo(page, i);
+        const small = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>("main button, header a, main a, summary")]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest("nextjs-portal"))
+            .map((el) => ({ name: el.textContent, box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width > 1 && (box.height < 43.5 || box.width < 32))
+            .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+        );
+        expect(small).toEqual([]);
+      }
     });
-
-  test.describe("ponsel", () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-    test("menu dan cerita demo jalan tanpa 3D", async ({ page }) => {
-      await open(page);
-      await page.getByText("Menu", { exact: true }).tap();
-      await page.getByRole("navigation", { name: "Navigasi ponsel" }).getByRole("link", { name: "Cara kerja" }).tap();
-      await expect(page.locator("header details")).not.toHaveAttribute("open", "");
-      await storyTo(page, 1);
-      await expect(tour(page).locator("li[data-active=true] h3")).toHaveText("Agen mencari toko yang bisa bertukar giliran.");
-      await expect(page.locator("canvas")).toHaveCount(0);
-    });
-  });
 });
 
-test("tombol Masuk di header, hero, dan penutup membuka halaman masuk", async ({ page }) => {
+test("semua ajakan menuju halaman masuk atau simulasi", async ({ page }) => {
   await open(page);
-  for (const place of [
-    page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }),
-    page.locator("section[aria-labelledby=judul]").getByRole("link", { name: "Masuk ke aplikasi" }),
-    page.locator("section[aria-labelledby=judul-penutup]").getByRole("link", { name: "Masuk ke aplikasi" }),
-  ])
-    await expect(place).toHaveAttribute("href", "/login");
-  await page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }).click();
+  const header = page.getByRole("banner");
+  await expect(page.locator("section[aria-labelledby=judul]").getByRole("link", { name: "Coba aplikasinya" })).toHaveAttribute("href", "/login");
+  await expect(page.locator("#penutup").getByRole("link", { name: "Masuk ke aplikasi" })).toHaveAttribute("href", "/login");
+  await header.getByRole("link", { name: "Coba simulasi" }).click();
+  await expect(active(page).getByRole("button", { name: "Setujui" })).toBeInViewport();
+  await header.getByRole("link", { name: "Masuk", exact: true }).click();
   await expect(page.getByLabel("Nama pengguna")).toBeVisible();
 });
 
-test("header menandai bagian aktif dan warnanya mengikuti bagian", async ({ page }) => {
+test("header menandai bagian aktif", async ({ page }) => {
   await open(page);
   const nav = page.getByRole("navigation", { name: "Navigasi utama" });
-  const header = page.locator("header[data-tone]");
-  await expect(header).toHaveAttribute("data-tone", "dark");
-  for (const name of ["Ruang kerja", "Cara kerja"]) {
+  for (const name of ["Aplikasi", "Fitur", "Cara kerja", "Fitur", "Aplikasi", "Fitur"]) {
     await nav.getByRole("link", { name }).click();
     await expect(nav.locator("[aria-current]")).toHaveText(name);
-    await expect(header).toHaveAttribute("data-tone", "light");
   }
 });
 
@@ -268,20 +188,19 @@ test("V15 semua tautan punya tujuan; tidak ada panggilan API, model, atau pihak 
       foreign.push(`${request.method()} ${request.url()}`);
   });
   const errors = await open(page);
-  for (const id of ["#cara-kerja", "#ruang-kerja"]) {
+  for (const id of ["#cara-kerja", "#fitur", "#aplikasi", "#penutup"]) {
     await page.locator(id).scrollIntoViewIfNeeded();
     await page.waitForTimeout(400);
     expect(await page.locator("canvas").count()).toBeLessThanOrEqual(1);
   }
   const dead = await page.evaluate(() =>
-    [...document.querySelectorAll("a:not(footer p a)")]
+    [...document.querySelectorAll("a")]
       .map((a) => a.getAttribute("href") ?? "")
       .filter((href) => (href.startsWith("#") ? !document.getElementById(href.slice(1)) : href !== "https://github.com/hanif-12-01/RePasok-GDGOC-IPB-softdev")),
   );
   expect([...new Set(dead)]).toEqual(["/login"]); // satu-satunya tautan ke dalam aplikasi
   expect((await page.request.get("/login")).status()).toBe(200);
-  // halaman tidak memuat daftar kredit; tujuh pembuat model 3D dan lisensinya tetap wajib disebut di README (CC BY 4.0)
-  await expect(page.getByText("Kredit gambar")).toHaveCount(0);
+  // pembuat model 3D lama dan lisensinya tetap wajib disebut di README (CC BY 4.0) selama berkasnya ikut dibagikan
   const readme = readFileSync("../../README.md", "utf8");
   expect(readme.match(/https:\/\/sketchfab\.com\/3d-models\//g)).toHaveLength(7);
   expect(readme).toContain("https://creativecommons.org/licenses/by/4.0/");
@@ -289,8 +208,10 @@ test("V15 semua tautan punya tujuan; tidak ada panggilan API, model, atau pihak 
   expect(errors).toEqual([]);
 });
 
-test("V16 halaman menyebut data sintetis dan tidak menjanjikan hal yang belum ada", async ({ page }) => {
+test("V16 halaman menyebut data contoh dan tidak menjanjikan hal yang belum ada", async ({ page }) => {
   await open(page);
+  await storyTo(page, 1);
+  await expect(page.getByText("Simulasi dengan data contoh")).toBeVisible();
   const text = await page.locator("body").innerText();
   expect(text).toContain("Prototipe GDGoC IPB Tech League 2026 dengan data sintetis.");
   expect(text).not.toMatch(/\d+\s?%|real[- ]?time|terbukti|pelanggan kami|dipercaya|testimoni|dijamin|TukarGiliran/i);

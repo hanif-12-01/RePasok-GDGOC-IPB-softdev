@@ -9,21 +9,24 @@ import styles from "./hero.module.css";
 
 export const NAV = [
   { href: "#cara-kerja", label: "Cara kerja" },
-  { href: "#ruang-kerja", label: "Ruang kerja" },
+  { href: "#fitur", label: "Fitur" },
+  { href: "#aplikasi", label: "Aplikasi" },
 ];
 
 /** Header menempel; warnanya mengikuti bagian di bawahnya dan tautan bagian aktif ditandai. */
 export function SiteHeader() {
-  const [here, setHere] = useState<{ id: string; surface: string }>({ id: "", surface: "dark" });
+  const [here, setHere] = useState<{ id: string; surface: string }>({ id: "", surface: "light" });
 
   useEffect(() => {
-    // jalur tipis tepat di bawah header: hanya satu bagian yang bisa menyentuhnya
+    // Jalur tipis di bawah header. Bila dua bagian menyentuhnya, yang dipakai yang lebih atas.
+    const touching = new Set<Element>();
     const watch = new IntersectionObserver(
       (entries) => {
-        for (const { isIntersecting, target } of entries)
-          if (isIntersecting) setHere({ id: target.id, surface: (target as HTMLElement).dataset.surface ?? "light" });
+        for (const { isIntersecting, target } of entries) touching[isIntersecting ? "add" : "delete"](target);
+        const first = [...touching].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+        if (first instanceof HTMLElement) setHere({ id: first.id, surface: first.dataset.surface ?? "light" });
       },
-      { rootMargin: "-90px 0px -85% 0px" },
+      { rootMargin: "-74px 0px -82% 0px" },
     );
     for (const section of document.querySelectorAll("[data-surface]")) {
       if (section.tagName !== "HEADER") watch.observe(section);
@@ -45,8 +48,11 @@ export function SiteHeader() {
           ))}
         </nav>
         <MobileMenu items={NAV} current={here.id} />
-        <a href="/login" className={styles.cta}>
+        <a href="/login" className={styles.login}>
           Masuk
+        </a>
+        <a href="#simulasi" className={styles.cta}>
+          Coba simulasi
         </a>
       </div>
     </header>

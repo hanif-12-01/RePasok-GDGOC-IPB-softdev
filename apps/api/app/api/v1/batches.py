@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
@@ -28,6 +29,7 @@ from app.db import get_api_session
 from app.models.entities import (
     AgentBatch,
     AgentJob,
+    ChatThread,
     InputRequest,
     Order,
     Proposal,
@@ -42,6 +44,9 @@ from app.schemas.contracts import (
     BatchOrderFlag,
     BatchStatusResponse,
     BatchTask,
+    ChatHistory,
+    ChatRenameRequest,
+    ChatSummary,
     ConversationResponse,
     OrderRiskResponse,
     ToolEvent,
@@ -57,13 +62,15 @@ router = APIRouter()
 # Status yang berarti agen masih akan bekerja tanpa menunggu manusia.
 WORKING_STATUSES = ("QUEUED", "RUNNING")
 RECENT_BATCHES = 5
+RECENT_CHATS = 200
 
 
 def _find_batch(
     db: Session, actor: SessionActor, batch_id: str, *, lock: bool = False
 ) -> AgentBatch:
     query = select(AgentBatch).where(
-        AgentBatch.id == batch_id, AgentBatch.distributor_id == actor.distributor_id
+        AgentBatch.id == batch_id, AgentBatch.distributor_id == actor.distributor_id,
+        (AgentBatch.chat_user_id == actor.user_id) | AgentBatch.chat_user_id.is_(None),
     )
     if lock:
         query = query.with_for_update()
@@ -186,6 +193,30 @@ def _is_busy(db: Session, distributor_id: str) -> bool:
     return bool(coordinating or working)
 
 
+def _thread_note(db: Session, actor: SessionActor, thread_id: UUID) -> ChatThread | None:
+    return db.get(ChatThread, (actor.user_id, str(thread_id)))
+
+
+def _edit_thread(db: Session, actor: SessionActor, thread_id: UUID) -> ChatThread:
+    """Percakapan milik akun ini yang masih ada di riwayat, siap diubah."""
+    owned = db.scalar(
+        select(AgentBatch.id)
+        .where(
+            AgentBatch.distributor_id == actor.distributor_id,
+            AgentBatch.chat_user_id == actor.user_id,
+            AgentBatch.thread_id == str(thread_id),
+        )
+        .limit(1)
+    )
+    note = _thread_note(db, actor, thread_id)
+    if owned is None or (note and note.deleted_at):
+        raise not_found()
+    if note is None:
+        note = ChatThread(user_id=actor.user_id, thread_id=str(thread_id))
+        db.add(note)
+    return note
+
+
 def _create(
     db: Session, actor: SessionActor, payload: BatchCreateRequest, trace_id: str
 ) -> BatchCreateResponse:
@@ -197,10 +228,14 @@ def _create(
             "BATCH_ACTIVE",
             "Perintah sebelumnya masih dikerjakan. Tunggu sampai selesai atau hentikan dulu.",
         )
+    if payload.thread_id and (note := _thread_note(db, actor, payload.thread_id)) and note.deleted_at:
+        raise ApiError(409, "CHAT_DELETED", "Percakapan ini sudah dihapus. Mulai percakapan baru.")
     now = utc_now()
     batch = AgentBatch(
         id=new_id("batch"),
         distributor_id=actor.distributor_id,
+        chat_user_id=actor.user_id,
+        thread_id=str(payload.thread_id) if payload.thread_id else None,
         instruction=payload.instruction,
         status="QUEUED",
         attempts=0,
@@ -256,7 +291,7 @@ def create_batch(
         actor_id=actor.user_id,
         operation="batches.create",
         key=idempotency_key,
-        payload=payload.model_dump(mode="json"),
+        payload=payload.model_dump(mode="json", exclude_none=True),
         status_code=202,
         action=lambda: _create(db, actor, payload, trace_id),
     )
@@ -269,7 +304,8 @@ def list_batches(
 ):
     batches = db.scalars(
         select(AgentBatch)
-        .where(AgentBatch.distributor_id == actor.distributor_id)
+        .where(AgentBatch.distributor_id == actor.distributor_id,
+               AgentBatch.chat_user_id == actor.user_id)
         .order_by(AgentBatch.created_at.desc(), AgentBatch.id)
         .limit(RECENT_BATCHES)
     )
@@ -286,24 +322,98 @@ def list_batches(
     )
 
 
+@router.get("/conversations", response_model=ChatHistory, summary="Riwayat percakapan akun ini")
+def chat_history(
+    actor: SessionActor = Depends(distributor_read),
+    db: Session = Depends(get_api_session),
+):
+    # Judul berasal dari pesan pertama. Tidak perlu memanggil model atau memuat hasil simulasi.
+    thread = AgentBatch.thread_id
+    chats = (
+        select(
+            thread.label("thread_id"),
+            func.first_value(AgentBatch.instruction).over(
+                partition_by=thread, order_by=(AgentBatch.created_at, AgentBatch.id)
+            ).label("first_message"),
+            func.max(AgentBatch.created_at).over(partition_by=thread).label("updated_at"),
+            func.count().over(partition_by=thread).label("count"),
+        )
+        .where(
+            AgentBatch.distributor_id == actor.distributor_id,
+            AgentBatch.chat_user_id == actor.user_id,
+            thread.is_not(None),
+        )
+        .distinct()
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            chats.c.thread_id,
+            func.coalesce(ChatThread.title, func.left(chats.c.first_message, 80)).label("title"),
+            chats.c.updated_at,
+            chats.c.count,
+        )
+        .outerjoin(
+            ChatThread,
+            (ChatThread.thread_id == chats.c.thread_id) & (ChatThread.user_id == actor.user_id),
+        )
+        .where(ChatThread.deleted_at.is_(None))
+        .order_by(chats.c.updated_at.desc(), chats.c.thread_id)
+        .limit(RECENT_CHATS)
+    ).mappings().all()
+    return ChatHistory(items=[ChatSummary.model_validate(dict(row)) for row in rows])
+
+
+@router.post(
+    "/conversations/{thread_id}/rename", status_code=204, summary="Ganti judul satu percakapan"
+)
+def rename_chat(
+    thread_id: UUID,
+    payload: ChatRenameRequest,
+    actor: SessionActor = Depends(distributor_write),
+    db: Session = Depends(get_api_session),
+) -> None:
+    _edit_thread(db, actor, thread_id).title = payload.title
+    db.commit()
+
+
+@router.post(
+    "/conversations/{thread_id}/delete",
+    status_code=204,
+    summary="Hapus satu percakapan dari riwayat; usulan dan keputusannya tetap ada",
+)
+def delete_chat(
+    thread_id: UUID,
+    actor: SessionActor = Depends(distributor_write),
+    db: Session = Depends(get_api_session),
+) -> None:
+    _edit_thread(db, actor, thread_id).deleted_at = utc_now()
+    db.commit()
+
+
 @router.get(
     "/conversation",
     response_model=ConversationResponse,
     summary="Percakapan dengan agen yang masih diingatnya",
 )
 def get_conversation(
+    thread_id: UUID | None = None,
     actor: SessionActor = Depends(distributor_read),
     db: Session = Depends(get_api_session),
 ):
-    batches = db.scalars(
-        select(AgentBatch)
-        .where(
-            AgentBatch.distributor_id == actor.distributor_id,
-            AgentBatch.created_at >= utc_now() - timedelta(hours=c.CHAT_MEMORY_HOURS),
-        )
-        .order_by(AgentBatch.created_at.desc(), AgentBatch.id)
-        .limit(c.CHAT_MEMORY_TURNS)
-    ).all()
+    if thread_id and (note := _thread_note(db, actor, thread_id)) and note.deleted_at:
+        return ConversationResponse(items=[])
+    query = select(AgentBatch).where(
+        AgentBatch.distributor_id == actor.distributor_id,
+        AgentBatch.chat_user_id == actor.user_id,
+        AgentBatch.thread_id == (str(thread_id) if thread_id else None),
+    ).order_by(AgentBatch.created_at.desc(), AgentBatch.id)
+    # Klien lama tanpa thread tetap membaca jendela ingatan. Arsip terpisah dari konteks model.
+    if thread_id is None:
+        query = query.where(
+            AgentBatch.created_at >= utc_now() - timedelta(hours=c.CHAT_MEMORY_HOURS)
+        ).limit(c.CHAT_MEMORY_TURNS)
+    batches = db.scalars(query).all()
     return ConversationResponse(items=[_status(db, batch) for batch in reversed(batches)])
 
 

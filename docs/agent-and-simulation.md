@@ -102,7 +102,7 @@ Kelimanya sesuai dengan harapan yang diturunkan dari data demo. Tiap kalimat bar
 
 ### Satu perintah untuk banyak pesanan
 
-Tiap pesan di percakapan admin gudang (Antrean, `POST /batches`, maksimal 128 karakter) membuat satu baris `agent_batches`. Koordinator memakai percakapan model terpisah dengan enam alat. `plan_task` menentukan jalurnya:
+Tiap pesan di percakapan admin gudang (Antrean, `POST /batches`, maksimal 500 karakter) membuat satu baris `agent_batches`. Koordinator memakai percakapan model terpisah dengan enam alat. `plan_task` menentukan jalurnya:
 
 - **Perintah** (`ARRANGE_SCHEDULE`): `scan_orders`, lalu `queue_subtasks`.
 - **Pertanyaan** (`QUESTION`), termasuk minta pendapat dan berandai-andai: `scan_orders`, bila perlu `check_swap` atau `check_delay`, lalu `answer_user`. Di jalur ini `queue_subtasks` ditolak, jadi bertanya tidak pernah membuat draf.

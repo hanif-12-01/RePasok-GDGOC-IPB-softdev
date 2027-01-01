@@ -159,7 +159,7 @@ function Analysis({ jobId }: { jobId: string }) {
   return (
     <>
       <p>
-        <Link href="/antrean">Kembali ke papan</Link>
+        <Link href="/antrean">Kembali ke jadwal</Link>
         {data?.batch_id && (
           <>
             {" · "}

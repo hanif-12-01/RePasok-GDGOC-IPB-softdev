@@ -149,7 +149,7 @@ function Batch({ batchId }: { batchId: string }) {
   return (
     <>
       <p>
-        <Link href="/antrean">Kembali ke papan</Link>
+        <Link href="/antrean">Kembali ke jadwal</Link>
       </p>
       <ErrorNotice error={error} onRetry={() => void reload()} />
       {!data && loading && <p role="status">Memuat perintah…</p>}

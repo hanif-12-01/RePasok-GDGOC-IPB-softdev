@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { Empty, Skeleton } from "@/components/Empty";
+import { Icon } from "@/components/Icon";
 import { ErrorNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { ScheduleChange } from "@/components/ScheduleChange";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StoreMark } from "@/components/StoreMark";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDateTime, formatStore } from "@/lib/format";
+import { formatDate, formatDateTime, formatStore } from "@/lib/format";
 import { usePolling, useResource } from "@/lib/hooks";
 import { PROPOSAL_STATE_TEXT } from "@/lib/labels";
-import type { ItemList, ProposalListItem, ProposalState, Role } from "@/lib/types";
+import type { ItemList, Order, ProposalListItem, ProposalState, Role, StockItem } from "@/lib/types";
+import { today } from "@/lib/week";
 
 const OPEN: ReadonlySet<ProposalState> = new Set(["DRAFT", "PENDING", "READY"]);
 
@@ -48,7 +52,16 @@ function ProposalCard({ item }: { item: ProposalListItem }) {
       <ul className="changes">
         {rows.map((row) => (
           <li key={row.order_id}>
-            <span className="muted">Pesanan {row.order_id}</span>
+            {"store_id" in row ? (
+              <span className="change-who">
+                <StoreMark storeId={row.store_id} />
+                <span>
+                  {formatStore(row.store_id)} <small className="muted">{row.order_id}</small>
+                </span>
+              </span>
+            ) : (
+              <span className="muted">Pesanan {row.order_id}</span>
+            )}
             <ScheduleChange from={row.current_eta_date} to={row.proposed_eta_date} />
           </li>
         ))}
@@ -69,14 +82,16 @@ function ProposalCard({ item }: { item: ProposalListItem }) {
   );
 }
 
-const EMPTY: Record<Role, { text: string; href: string; link: string }> = {
+const EMPTY: Record<Role, { title: string; text: string; href: string; link: string }> = {
   DISTRIBUTOR: {
-    text: "Belum ada usulan terbuka. Mulai analisis dari pesanan di Antrean.",
-    href: "/antrean",
-    link: "Buka antrean",
+    title: "Belum ada usulan terbuka",
+    text: "Minta agen mencari pertukaran, atau mulai dari satu pesanan di Jadwal.",
+    href: "/agen",
+    link: "Tanya agen",
   },
   STORE: {
-    text: "Belum ada usulan yang perlu Anda jawab. Pastikan data stok toko tetap baru.",
+    title: "Belum ada usulan yang perlu Anda jawab",
+    text: "Usulan baru muncul sendiri di sini. Pastikan catatan stok toko Anda tetap baru.",
     href: "/kondisi-toko",
     link: "Periksa kondisi toko",
   },
@@ -101,6 +116,45 @@ function Group({ id, title, items }: { id: string; title: string; items: Proposa
   );
 }
 
+/** Keadaan toko sendiri dalam sekali lihat: cukup sampai kapan dan kapan kiriman datang. */
+function StoreGlance() {
+  const stocks = useResource<ItemList<StockItem>>("/stocks");
+  const orders = useResource<ItemList<Order>>("/orders");
+  const stock = stocks.data?.items[0];
+  const from = today();
+  const next = orders.data?.items
+    .filter((order) => order.slot.eta_date >= from)
+    .sort((a, b) => a.slot.eta_date.localeCompare(b.slot.eta_date))[0];
+  // Gangguan di sini tidak menghalangi menjawab usulan; rinciannya ada di Kondisi toko.
+  if (!stocks.data || !orders.data) return null;
+  const days = stock && stock.daily_demand > 0 ? Math.floor(stock.available / stock.daily_demand) : null;
+  const fresh = stock?.is_fresh;
+  return (
+    <section className="glance" aria-label="Keadaan toko Anda">
+      <Link href="/kondisi-toko" data-tone={fresh ? "ok" : "wait"}>
+        <Icon name="shop" size={24} />
+        <span>
+          <small>Stok tercatat{stock && !fresh ? ", perlu diperbarui" : ""}</small>
+          <strong>{stock ? `${stock.available} ${stock.unit}` : "Belum diisi"}</strong>
+          {days !== null && <span>Cukup {days} hari tanpa kiriman</span>}
+        </span>
+      </Link>
+      <Link href="/kondisi-toko">
+        <Icon name="calendar" size={24} />
+        <span>
+          <small>Kiriman berikutnya</small>
+          <strong>{next ? formatDate(next.slot.eta_date) : "Belum dijadwalkan"}</strong>
+          {next && (
+            <span>
+              {next.qty} {next.unit} · {next.sku}
+            </span>
+          )}
+        </span>
+      </Link>
+    </section>
+  );
+}
+
 function ProposalInbox({ role }: { role: Role }) {
   const list = useResource<ItemList<ProposalListItem>>("/proposals");
   usePolling(true, list, APP_CONFIG.proposalPollIntervalMs);
@@ -108,14 +162,22 @@ function ProposalInbox({ role }: { role: Role }) {
   const open = items.filter((item) => OPEN.has(item.state));
   return (
     <>
+      {role === "STORE" && <StoreGlance />}
       <ErrorNotice error={list.error} onRetry={() => void list.reload()} />
-      {!list.data && list.loading && <p role="status">Memuat usulan…</p>}
+      {!list.data && list.loading && <Skeleton label="Memuat usulan…" rows={3} />}
       {list.data && open.length === 0 && (
         <div className="card">
-          <p>{EMPTY[role].text}</p>
-          <Link className="button" href={EMPTY[role].href}>
-            {EMPTY[role].link}
-          </Link>
+          <Empty
+            icon="swap"
+            title={EMPTY[role].title}
+            action={
+              <Link className="button primary" href={EMPTY[role].href}>
+                {EMPTY[role].link}
+              </Link>
+            }
+          >
+            {EMPTY[role].text}
+          </Empty>
         </div>
       )}
       <Group

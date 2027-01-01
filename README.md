@@ -53,7 +53,7 @@ Data demo memuat tujuh toko. Selain B dan C, Toko D juga aman tetapi manfaatnya 
 | Data toko | Toko memasukkan stok, kapasitas, permintaan, dan waktu pembaruan. Distributor mencatat pesanan dan kesempatan kirim. |
 | Pemantauan perubahan | Saat stok atau pesanan berubah, usulan terkait ditandai tidak berlaku dan analisisnya diulang. Belum ada pemindaian risiko berkala. |
 | Pencarian pasangan | Pesanan setara disaring, dua jadwal dibandingkan, dan empat kemungkinan keterlambatan diuji. |
-| Percakapan dengan agen | Admin gudang bertanya atau memberi perintah dengan bahasa sehari-hari. Agen memeriksa data dulu, menghitung pertanyaan "bagaimana kalau", mengingat percakapan, dan menolak topik di luar jadwal kiriman. Bertanya tidak pernah membuat draf. |
+| Percakapan dengan agen | Admin gudang bertanya atau memberi perintah dengan bahasa sehari-hari. Agen memeriksa data dulu, menghitung pertanyaan "bagaimana kalau", mengingat percakapan, dan menolak topik di luar jadwal kiriman. Bertanya tidak pernah membuat draf. Percakapan tersimpan per akun: bisa dilanjutkan, dicari, diganti judulnya, atau dihapus. |
 | Satu perintah, banyak pesanan | Distributor menulis satu perintah; agen memilih pesanan yang terancam, mengerjakannya satu per satu, dan tidak memakai toko pasangan yang sama dua kali. |
 | Persetujuan | Kedua toko memberi keputusan sendiri; distributor mengesahkan pertukaran. |
 | Riwayat | Data yang dipakai, alat yang dipanggil, alasan berhenti, serta jadwal sebelum dan sesudah perubahan dapat diperiksa. |
@@ -99,7 +99,7 @@ kedaluwarsa, atau data sumbernya berubah.
 ## Status
 
 - **Sudah ada di API:** autentikasi, stok, slot, pesanan, analisis agen, penerbitan usulan, keputusan toko, pengesahan, dan riwayat.
-- **Landing page publik:** ada di `/`, berisi adegan 3D ([sumber aset](docs/landing-aset.md)), tiga foto ilustrasi ([sumber](docs/landing-foto.md)), dan empat langkah cara kerja ([hasil uji dan batasan](docs/landing-v3-rencana.md)). Halaman ini hanya menjelaskan; semua tombol **Masuk** menuju `/login`.
+- **Landing page publik:** ada di `/`, berisi kepulauan 3D buatan sendiri ([sumber aset](docs/landing-aset.md)) yang menceritakan enam langkah pertukaran memakai angka simulator, simulasi setuju atau tolak, dan gambar layar aplikasi. Halaman ini hanya menjelaskan; semua tombol **Masuk** menuju `/login`.
 - **Aplikasi web:** satu halaman masuk (`/login`); akun menentukan ruang kerjanya. Akun admin gudang (distributor) mendapat percakapan dengan agen, papan kiriman tujuh hari, dan pengesahan. Akun toko mendapat usulan untuk dijawab dan stoknya sendiri. Alur tiga akun diuji di peramban dengan model tiruan.
 - **Pemasangan:** berjalan di Vercel + Supabase ([panduan](docs/deploy-vercel.md)); akses akun demo untuk juri belum diputuskan. Citra server ([panduan](docs/deploy.md)) belum dicoba di layanan hosting.
 - **Gemini sungguhan:** satu alur sampai disahkan berhasil dengan `gemini-3.5-flash-lite` (25 Desember 2026), dan satu instruksi "Jangan libatkan Toko B" dipatuhi di situs publik (26 Desember 2026). Uji berulang belum. Angka dan peringkat dihitung server, bukan model ([rincian](docs/agent-and-simulation.md)).
@@ -222,7 +222,8 @@ Lisensi belum ditentukan oleh tim. Proyek memakai FastAPI, Pydantic, SQLAlchemy,
 
 ### Kredit aset
 
-Adegan 3D di halaman depan memakai model berlisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), diubah
+Kepulauan 3D di halaman depan dibuat dari skrip kami sendiri, tanpa aset pihak ketiga. Adegan 3D sebelumnya, yang
+berkasnya masih ada di repositori, memakai model berlisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), diubah
 ukuran, jumlah segitiga, dan teksturnya: [truk](https://sketchfab.com/3d-models/90-light-commercial-truck-low-poly-model-663a0953c038434a918cb85725c88ffa)
 oleh Daniel Zhabotinsky, [kardus](https://sketchfab.com/3d-models/set-of-cardboard-boxes-8986ba512f704ac5b253286a0d1ad8bb)
 oleh NotAnotherApocalypticCo., [tabung gas](https://sketchfab.com/3d-models/gas-bottles-set-d671d93577b546b3bc8eda586ee75b31)
@@ -230,5 +231,5 @@ oleh Gamefruit, [palet](https://sketchfab.com/3d-models/wooden-pallets-dba5c0092
 [troli](https://sketchfab.com/3d-models/platform-trolley-fcedc57affa34dba9870cefd9668e8fe) oleh louis-muir,
 [peti buah](https://sketchfab.com/3d-models/lowpoly-fruit-seller-set-bangkok-cityscene-3020e2e3f8b442c6b34cc93a1d8a51e3)
 oleh ArneDC, dan [pohon mangga](https://sketchfab.com/3d-models/mango-tree-4b186052228d43d8b3fbb63213677de8) oleh
-stealth86. Rinciannya ada di [sumber aset](docs/landing-aset.md), termasuk aset CC0 dari Poly Haven. Gambar pembuka
-halaman depan dibuat dengan ChatGPT; toko dan orang di dalamnya tidak nyata.
+stealth86. Rinciannya ada di [sumber aset](docs/landing-aset.md), termasuk aset CC0 dari Poly Haven. Gambar
+pembuka lama (`public/landing/hero/`) dibuat dengan ChatGPT; toko dan orang di dalamnya tidak nyata.

@@ -195,10 +195,15 @@ class AgentBatch(Base):
     """Satu perintah distributor untuk banyak pesanan; dipecah menjadi `agent_jobs`."""
 
     __tablename__ = "agent_batches"
+    __table_args__ = (
+        Index("ix_agent_batches_chat", "distributor_id", "chat_user_id", "thread_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     distributor_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    instruction: Mapped[str] = mapped_column(String(128), nullable=False)
+    chat_user_id: Mapped[str | None] = mapped_column(String(64))
+    thread_id: Mapped[str | None] = mapped_column(String(36))
+    instruction: Mapped[str] = mapped_column(String(500), nullable=False)
     # Status koordinator; status tiap tugas ada di `agent_jobs`.
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     result_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -210,6 +215,17 @@ class AgentBatch(Base):
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ChatThread(Base):
+    """Judul pilihan pengguna atau tanda hapus; tanpa baris berarti judulnya pesan pertama."""
+
+    __tablename__ = "chat_threads"
+
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), primary_key=True)
+    thread_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AgentJob(Base):

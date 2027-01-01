@@ -49,6 +49,14 @@ def _schema_items(sql: str) -> set[str]:
                 prefix = f"{dropped.group(1)}: CONSTRAINT {dropped.group(2)} "
                 items -= {item for item in items if item.startswith(prefix)}
                 continue
+            # Kolom yang diperlebar menggantikan tipe lamanya.
+            widened = re.match(r"ALTER TABLE (\w+) ALTER COLUMN (\w+) TYPE (\w+(?:\(\d+\))?)", line)
+            if widened:
+                name, column, kind = widened.groups()
+                old = {item for item in items if item.startswith(f"{name}: {column} ")}
+                items -= old
+                items |= {re.sub(r"^(\S+ \w+) \w+(?:\(\d+\))?", rf"\1 {kind}", item) for item in old}
+                continue
             # Kolom/constraint tambahan disamakan dengan bentuk di dalam CREATE TABLE.
             added = re.match(r"ALTER TABLE (\w+) ADD (?:COLUMN )?((?!COLUMN).+)$", line)
             items.add(f"{added.group(1)}: {added.group(2)}" if added else line)

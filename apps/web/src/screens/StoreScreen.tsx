@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Empty, Skeleton } from "@/components/Empty";
 import { ErrorNotice, SuccessNotice, Warning } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -126,7 +127,7 @@ function StoreCondition() {
         <h2 id="judul-stok">Stok saat ini</h2>
         <SuccessNotice message={save.notice} />
         <ErrorNotice error={stocks.error} onRetry={() => void stocks.reload()} />
-        {stocks.loading && !stocks.data && <p role="status">Memuat stok…</p>}
+        {stocks.loading && !stocks.data && <Skeleton label="Memuat stok…" rows={3} />}
         {stocks.data && stockItems.length === 0 && (
           <Warning>Data stok masih kosong. Isi formulir di bawah.</Warning>
         )}
@@ -318,8 +319,12 @@ function StoreCondition() {
         <ErrorNotice error={orders.error} onRetry={() => void orders.reload()} />
         <ErrorNotice error={optIn.error} mutation />
         <SuccessNotice message={optIn.notice} />
-        {orders.loading && !orders.data && <p role="status">Memuat pesanan…</p>}
-        {orders.data && orderItems.length === 0 && <p>Belum ada pesanan untuk toko ini.</p>}
+        {orders.loading && !orders.data && <Skeleton label="Memuat pesanan…" rows={3} />}
+        {orders.data && orderItems.length === 0 && (
+          <Empty icon="box" title="Belum ada kiriman">
+            Kiriman yang dijadwalkan gudang untuk toko Anda tampil di sini.
+          </Empty>
+        )}
         <ul className="stack">
           {orderItems.map((order) => {
             const locked = lockReason(order.status);

@@ -4,17 +4,20 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import "@/components/app.css";
 import { GoogleButton } from "@/components/GoogleButton";
+import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { ErrorNotice } from "@/components/Notice";
 import { apiMutate, toApiError } from "@/lib/api-client";
+import { forgetChat } from "@/lib/chat";
 import { appFont } from "@/lib/font";
 import { useAction, useResource } from "@/lib/hooks";
 import { afterLogin } from "@/lib/navigation";
-import type { GoogleConfig, GoogleResult, Me, Role } from "@/lib/types";
+import type { GoogleConfig, GoogleResult, Me } from "@/lib/types";
 
 type Mode = "masuk" | "daftar";
 
-function openApp(role: Role) {
+function openApp({ role }: Me) {
+  forgetChat();
   const requested = new URLSearchParams(window.location.search).get("lanjut");
   window.location.assign(afterLogin(requested, role));
 }
@@ -22,6 +25,7 @@ function openApp(role: Role) {
 export function LoginScreen() {
   const [mode, setMode] = useState<Mode>("masuk");
   const [username, setUsername] = useState("");
+  const [reveal, setReveal] = useState(false);
   const [password, setPassword] = useState("");
   const [waiting, setWaiting] = useState<string | null>(null);
   const [unregistered, setUnregistered] = useState(false);
@@ -31,6 +35,7 @@ export function LoginScreen() {
 
   function choose(next: Mode) {
     setMode(next);
+    setReveal(false);
     setWaiting(null);
     setUnregistered(false);
     login.clear();
@@ -41,7 +46,7 @@ export function LoginScreen() {
     setUnregistered(false);
     void login.run("login", async () => {
       const me = await apiMutate<Me>("POST", "/auth/login", { username, password }, { anonymous: true });
-      openApp(me.role);
+      openApp(me);
     });
   }
 
@@ -56,7 +61,7 @@ export function LoginScreen() {
           { credential, intent: mode === "daftar" ? "register" : "login" },
           { anonymous: true }
         );
-        if (result.session) openApp(result.session.role);
+        if (result.session) openApp(result.session);
         else setWaiting(result.email);
       } catch (error) {
         // Belum punya akun: arahkan ke pendaftaran, bukan sekadar menolak.
@@ -69,12 +74,6 @@ export function LoginScreen() {
 
   return (
     <div className={`app login ${appFont.className}`}>
-      {/* foto yang sama dengan pembuka di halaman depan */}
-      <picture className="login-photo">
-        <source media="(max-width: 599px)" srcSet="/landing/hero/hp.webp" width={1024} height={1536} />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/landing/hero/desktop.webp" alt="" width={1536} height={1024} />
-      </picture>
       <main id="konten">
         <Link href="/" className="brand" aria-label="RePasok, ke halaman depan">
           <Logo on="light" />
@@ -93,7 +92,7 @@ export function LoginScreen() {
           <h1>{mode === "masuk" ? "Masuk" : "Daftar"}</h1>
           <p>
             {mode === "masuk"
-              ? "Akun Anda menentukan layar yang terbuka."
+              ? "Gunakan akun distributor atau akun toko Anda."
               : "Pakai Gmail. Admin gudang menyetujui dan menentukan toko Anda."}
           </p>
           <ErrorNotice error={login.error} />
@@ -122,17 +121,20 @@ export function LoginScreen() {
                   onChange={(e) => setUsername(e.target.value)}
                 />
               </label>
-              <label className="field">
-                <span>Kata sandi</span>
+              <div className="field password">
+                <label htmlFor="sandi">Kata sandi</label>
                 <input
                   name="password"
-                  type="password"
+                  id="sandi"
+                  type={reveal ? "text" : "password"}
                   autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-              </label>
+                <button type="button" aria-label={reveal ? "Sembunyikan sandi" : "Lihat sandi"}
+                  onClick={() => setReveal(!reveal)}><Icon name={reveal ? "hidden" : "eye"} /></button>
+              </div>
               <button type="submit" className="primary" disabled={login.busy !== null}>
                 {login.busy === "login" ? "Memeriksa…" : "Masuk"}
               </button>
@@ -153,7 +155,8 @@ export function LoginScreen() {
         </div>
       </main>
       <aside aria-labelledby="judul-akun">
-        <h2 id="judul-akun">Satu alamat, dua ruang kerja.</h2>
+        <img src="/landing/dunia/pembuka.webp" alt="" width="1200" height="900" />
+        <h2 id="judul-akun">Satu jadwal, keputusan bersama.</h2>
         <dl>
           <div>
             <dt>Akun admin gudang</dt>

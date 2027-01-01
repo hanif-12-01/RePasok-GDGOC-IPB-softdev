@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
+  // Lencana pengembangan menutupi tombol Keluar di rel kiri dan menu bawah ponsel.
+  devIndicators: false,
   // Hanya untuk citra server (apps/web/Dockerfile); `next start` lokal tidak berubah.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Rewrite lokal agar antarmuka & API berada pada satu origin (`/api/*`),

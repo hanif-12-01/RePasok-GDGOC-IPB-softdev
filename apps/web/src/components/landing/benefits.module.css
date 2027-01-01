@@ -1,0 +1,275 @@
+.benefits {
+  padding-block: clamp(72px, 9vw, 150px) clamp(56px, 7vw, 110px);
+  scroll-margin-top: 73px;
+}
+
+.inner {
+  width: min(1640px, 100%);
+  margin: 0 auto;
+  padding-inline: clamp(20px, 4.5vw, 72px);
+}
+
+.inner > h2 {
+  max-width: 15ch;
+  margin-bottom: clamp(32px, 4vw, 64px);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(16px, 1.6vw, 26px);
+}
+
+.grid h3 {
+  margin-bottom: 10px;
+  font-size: clamp(21px, 1.9vw, 31px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.grid p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.grid article {
+  padding: clamp(22px, 2.5vw, 42px);
+  border-radius: 28px;
+}
+
+/* stok tujuh hari */
+
+.early {
+  display: grid;
+  grid-column: span 7;
+  grid-template-columns: 0.8fr 1fr;
+  gap: clamp(20px, 2.6vw, 44px);
+  align-items: end;
+  background: var(--l-ink);
+  color: #fff;
+}
+
+.early > div {
+  align-self: start;
+}
+
+.early > div p {
+  color: #c3d2de;
+}
+
+.early figure {
+  margin: 0;
+}
+
+.early figcaption {
+  color: #c3d2de;
+  font-size: 14px;
+}
+
+.early ol {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  height: 200px;
+  margin: 10px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.early li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 14px;
+}
+
+.early b {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.early i {
+  width: 100%;
+  height: calc(4px + 130px * var(--isi) * 1.4);
+  margin: 4px 0 6px;
+  border-radius: 8px 8px 3px 3px;
+  background: #4fd3c4;
+}
+
+.early li[data-empty="true"] i {
+  background: #ff7a61;
+}
+
+.early li[data-empty="true"] b {
+  color: #ff9a86;
+}
+
+.early small {
+  color: #c3d2de;
+  font-size: 13px;
+}
+
+.early figure > p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffc9bd;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.early svg {
+  flex: none;
+}
+
+/* percakapan */
+
+.ask {
+  grid-row: span 2;
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(170deg, #c9eeea, #a5e0db);
+}
+
+.chat {
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 36px;
+}
+
+.chat p {
+  justify-self: start;
+  max-width: 90%;
+  padding: 14px 18px;
+  border-radius: 20px 20px 20px 6px;
+  background: #fff;
+  box-shadow: var(--l-lift);
+}
+
+.chat p[data-me] {
+  justify-self: end;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--l-ink);
+  color: #fff;
+}
+
+.chat strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--l-brand-deep);
+}
+
+/* tiga pihak */
+
+.gate {
+  grid-column: span 7;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--l-line);
+}
+
+.gate ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 0;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gate li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: max-content;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.gate li:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  min-width: 18px;
+  height: 2px;
+  margin-right: 14px;
+  background: linear-gradient(90deg, var(--l-brand), var(--l-sea));
+}
+
+.gate svg {
+  flex: none;
+  box-sizing: content-box;
+  padding: 12px;
+  border-radius: 14px;
+  background: #d9f2ed;
+  color: var(--l-brand-deep);
+}
+
+.gate small {
+  display: block;
+  color: var(--l-muted);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.more {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px clamp(24px, 4vw, 72px);
+  margin: clamp(18px, 2.4vw, 40px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more h3 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.more p {
+  max-width: 44ch;
+  color: var(--l-muted);
+}
+
+@media (max-width: 1100px) {
+  .early,
+  .ask,
+  .gate {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+
+  .chat p {
+    max-width: 560px;
+  }
+}
+
+@media (max-width: 700px) {
+  .early {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .early ol {
+    height: 170px;
+  }
+
+  .early i {
+    height: calc(4px + 110px * var(--isi) * 1.4);
+  }
+
+  .gate ol {
+    flex-direction: column;
+  }
+
+  .gate li:not(:last-child)::after {
+    display: none;
+  }
+
+  .more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 
 const HOLD = 1.25; // adegan selesai lebih awal, sisa gulirannya untuk membaca hasilnya
 
-/** `beats[i]` adalah jumlah adegan pada langkah ke-i. */
-export function useStory(beats: readonly number[], reduced: boolean) {
+/** `beats[i]` adalah jumlah adegan pada langkah ke-i. Dengan `intro`, langkah -1 berarti ceritanya belum dimulai. */
+export function useStory(beats: readonly number[], reduced: boolean, intro = false) {
   const listRef = useRef<HTMLOListElement>(null);
   // null: render server atau tanpa JavaScript, semua langkah tampil dengan isi lengkap
   const [at, setAt] = useState<{ step: number; beat: number } | null>(null);
@@ -21,10 +21,15 @@ export function useStory(beats: readonly number[], reduced: boolean) {
       // batas atas area baca: di bawah header, di ponsel juga di bawah panggung
       const top = parseFloat(getComputedStyle(blocks[0]).scrollMarginTop) || 73;
       const area = window.innerHeight - top;
-      let step = 0;
+      let step = intro ? -1 : 0;
       items.forEach((item, i) => {
         if (item.getBoundingClientRect().top <= top + area * 0.45) step = i;
       });
+      if (step < 0) {
+        blocks.forEach((block) => block.style.setProperty("--maju", "0"));
+        setAt((now) => (now?.step === -1 ? now : { step: -1, beat: 0 }));
+        return;
+      }
       // blok yang menempel: adegannya berjalan selama ia ditahan. Blok yang tidak menempel (layar pendek):
       // berjalan saat ia naik, dan selesai sebelum judulnya masuk ke bawah panggung.
       const held = items[step].offsetHeight - blocks[step].offsetHeight;
@@ -46,7 +51,7 @@ export function useStory(beats: readonly number[], reduced: boolean) {
       window.removeEventListener("scroll", queue);
       window.removeEventListener("resize", queue);
     };
-  }, [beats, reduced]);
+  }, [beats, reduced, intro]);
 
   return { at, listRef };
 }

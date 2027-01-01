@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
@@ -27,6 +28,7 @@ JobStatus = Literal[
 Str32 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32, pattern=r"^[^\x00]*$")]
 Str64 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[^\x00]*$")]
 Str128 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[^\x00]*$")]
+Str500 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00]*$")]
 
 
 class ErrorResponse(BaseModel):
@@ -271,7 +273,23 @@ class AnalysisStatusResponse(BaseModel):
 
 
 class BatchCreateRequest(BaseModel):
-    instruction: Str128
+    instruction: Str500
+    thread_id: UUID | None = None
+
+
+class ChatSummary(BaseModel):
+    thread_id: str
+    title: str
+    updated_at: datetime
+    count: int
+
+
+class ChatHistory(BaseModel):
+    items: list[ChatSummary]
+
+
+class ChatRenameRequest(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
 class BatchCreateResponse(BaseModel):

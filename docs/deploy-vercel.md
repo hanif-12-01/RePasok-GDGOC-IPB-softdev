@@ -87,6 +87,8 @@ Lalu jalankan satu analisis dengan akun demo. Akun: `distributor`, `toko_a`, `to
 
 **Memperbarui situs yang sudah terpasang ke versi dengan perintah banyak pesanan (migrasi `0005`):** jalankan tugas **siapkan** dengan kode versi baru *sebelum* atau tepat saat kode itu dipasang, karena API baru membaca kolom yang belum ada di database lama. Setelah itu jalankan **reset** agar Toko G dan akunnya ada.
 
+**Versi dengan riwayat percakapan (migrasi `0008` dan `0009`):** sama, jalankan **siapkan** dengan kode versi baru sebelum kode itu dipasang. Migrasinya hanya menambah kolom, indeks, dan tabel; data lama tetap.
+
 ## Masuk dengan Google (opsional)
 
 Tanpa `GOOGLE_CLIENT_ID`, halaman masuk hanya menampilkan nama pengguna dan kata sandi.

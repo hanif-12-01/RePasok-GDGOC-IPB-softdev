@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Icon } from "@/components/Icon";
 import { ErrorNotice, SuccessNotice, Warning } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, formatDateTime, formatRupiah, formatStore } from "@/lib/format";
 import type { useAction } from "@/lib/hooks";
 import { lockReason, ORDER_STATUS_LABELS, PROPOSAL_STATE_TEXT, type Tone } from "@/lib/labels";
-import { ORDER_STATUSES, type Order, type OrderStatus, type ProposalListItem } from "@/lib/types";
+import { ORDER_STATUSES, type BatchOrderFlag, type Order, type OrderStatus, type ProposalListItem } from "@/lib/types";
 
 /** Satu kalimat status per pesanan, dari data server (status label, usulan, batas, kesediaan). */
 export function orderState(
@@ -38,6 +39,8 @@ export function OrderPanel({
   onAnalyze,
   onSaveStatus,
   onClose,
+  onAsk,
+  flag,
   action,
   headingRef,
 }: {
@@ -51,12 +54,16 @@ export function OrderPanel({
   onAnalyze: () => void;
   onSaveStatus: (status: OrderStatus) => void;
   onClose: () => void;
+  /** Membawa pertanyaan tentang pesanan ini ke percakapan agen. */
+  onAsk: (text: string) => void;
+  flag: BatchOrderFlag | undefined;
   action: ReturnType<typeof useAction>;
   headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const [draft, setDraft] = useState<OrderStatus>(order.status);
   const locked = lockReason(order.status);
   const state = orderState(order, proposal);
+  const weak = flag?.risk === "AT_RISK" || flag?.risk === "AT_RISK_IF_LATE";
   // Tombol dan kolom instruksi saling menggantikan; tanpa ini fokus papan ketik hilang.
   const moveFocus = useRef(false);
   const cutoffPassed = new Date(order.slot.cutoff_at).getTime() <= Date.now();
@@ -81,15 +88,15 @@ export function OrderPanel({
   }
 
   return (
-    <aside className="card panel" aria-labelledby="judul-rincian" onKeyDown={handleKey}>
-      <button type="button" className="link-button back" onClick={onClose}>
-        Tutup rincian
-      </button>
+    <section className="panel" aria-labelledby="judul-rincian" onKeyDown={handleKey}>
       <div className="card-head">
         <h2 id="judul-rincian" ref={headingRef} tabIndex={-1}>
           {order.id} · {formatStore(order.store_id)}
         </h2>
         <StatusBadge label={state.label} tone={state.tone} />
+        <button type="button" className="quiet panel-close" onClick={onClose}>
+          <Icon name="close" size={18} /> Tutup rincian
+        </button>
       </div>
       <ErrorNotice error={action.error} mutation />
       <SuccessNotice message={action.notice} />
@@ -189,6 +196,7 @@ export function OrderPanel({
           </div>
         ))}
 
+      <div className="actions panel-actions">
       <button
         type="button"
         className={proposal ? undefined : "primary"}
@@ -198,6 +206,18 @@ export function OrderPanel({
         {action.busy === `analysis:${order.id}` ? "Mengirim…" : "Cari jadwal aman"}
         <span className="sr-only"> untuk pesanan {order.id}</span>
       </button>
+        <button
+          type="button"
+          onClick={() =>
+            onAsk(
+              weak ? `Kenapa ${formatStore(order.store_id)} terancam?` : `Apakah stok ${formatStore(order.store_id)} aman?`
+            )
+          }
+        >
+          <Icon name="spark" size={18} /> Tanya agen
+          <span className="sr-only"> tentang pesanan {order.id}</span>
+        </button>
+      </div>
       <p className="muted">Jadwal resmi tidak berubah sampai kedua toko setuju dan Anda mengesahkan.</p>
 
       <details>
@@ -227,6 +247,6 @@ export function OrderPanel({
           </button>
         </div>
       </details>
-    </aside>
+    </section>
   );
 }

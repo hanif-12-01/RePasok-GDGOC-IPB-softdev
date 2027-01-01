@@ -61,6 +61,8 @@ class BatchRecord:
     plan: dict[str, Any] | None = None
     steps: tuple[dict[str, Any], ...] = ()
 
+    chat_user_id: str | None = None
+    thread_id: str | None = None
 
 @dataclass(frozen=True)
 class BatchLease:

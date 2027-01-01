@@ -22,13 +22,21 @@ export function MobileMenu({ items, current }: Props) {
         menu.current.querySelector("summary")?.focus();
       }}
     >
-      <summary>Menu</summary>
+      <summary>
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+        <span>Menu</span>
+      </summary>
       <nav aria-label="Navigasi ponsel">
         {items.map((item) => (
           <a key={item.href} href={item.href} aria-current={item.href === `#${current}` ? "location" : undefined}>
             {item.label}
           </a>
         ))}
+        <a href="/login" className={styles.menuLogin}>
+          Masuk
+        </a>
       </nav>
     </details>
   );

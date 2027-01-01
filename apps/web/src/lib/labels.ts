@@ -58,7 +58,7 @@ const REASON_TEXT: Record<string, string> = {
   NO_ELIGIBLE_CANDIDATE: "Tidak ada pesanan lain yang memenuhi syarat untuk ditukar.",
   NO_SAFE_CANDIDATE: "Tidak ada giliran pengganti yang aman.",
   INPUT_CHANGED:
-    "Data pesanan berubah saat dianalisis. Mulai analisis lagi dari Antrean pasokan.",
+    "Data pesanan berubah saat dianalisis. Mulai analisis lagi dari halaman Jadwal.",
   ORDER_NOT_FOUND: "Pesanan tidak ditemukan lagi.",
   TIME_LIMIT: "Batas waktu kerja analisis tercapai.",
   TOOL_LIMIT: "Batas jumlah panggilan alat tercapai.",

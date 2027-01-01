@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import "@/components/app.css";
+import { Icon } from "@/components/Icon";
 import { Logo } from "@/components/Logo";
 import { NavIcon } from "@/components/NavIcon";
 import { ErrorNotice } from "@/components/Notice";
@@ -26,14 +27,14 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
   }
 
   return (
-    <div className={`app ${appFont.className}`} data-role={me?.role}>
+    <div className={`app ${appFont.className}`} data-role={me?.role} data-path={pathname}>
       <a className="skip-link" href="#konten">
         Lewati ke konten
       </a>
       <header>
         <div className="bar">
           <Link href={me ? HOME[me.role] : "/"} className="brand">
-            <Logo on="light" />
+            <Logo on="auto" />
           </Link>
           {me && (
             <>
@@ -61,7 +62,7 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
               <div className="account">
                 <span>{me.store_id ? formatStore(me.store_id) : "Admin gudang"}</span>
                 <button type="button" onClick={handleLogout} disabled={logout.busy !== null}>
-                  {logout.busy ? "Keluar…" : "Keluar"}
+                  <Icon name="logout" size={18} /> {logout.busy ? "Keluar…" : "Keluar"}
                 </button>
               </div>
             </>

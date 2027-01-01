@@ -312,6 +312,8 @@ class InMemoryAgentStore:
             b
             for b in self.batches.values()
             if b.distributor_id == batch.distributor_id
+            and b.chat_user_id == batch.chat_user_id
+            and b.thread_id == batch.thread_id
             and b.batch_id != batch.batch_id
             and since <= b.created_at <= batch.created_at
         ]

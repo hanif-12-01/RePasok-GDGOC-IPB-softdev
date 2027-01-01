@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Empty, Skeleton } from "@/components/Empty";
 import { ErrorNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { ScheduleChange } from "@/components/ScheduleChange";
@@ -67,9 +68,13 @@ function HistoryList() {
   return (
     <>
       <ErrorNotice error={list.error} onRetry={() => void list.reload()} />
-      {!list.data && list.loading && <p role="status">Memuat riwayat…</p>}
+      {!list.data && list.loading && <Skeleton label="Memuat riwayat…" />}
       {list.data && items.length === 0 && (
-        <p className="card">Belum ada riwayat. Usulan muncul di sini setelah dikirim ke toko.</p>
+        <div className="card">
+          <Empty icon="history" title="Belum ada riwayat keputusan">
+            Usulan tercatat di sini setelah dikirim ke toko, lengkap dengan siapa menjawab apa dan kapan.
+          </Empty>
+        </div>
       )}
       <ul className="history">
         {items.map((item, index) => (
@@ -81,5 +86,5 @@ function HistoryList() {
 }
 
 export function HistoryScreen() {
-  return <ProtectedPage title="Riwayat">{() => <HistoryList />}</ProtectedPage>;
+  return <ProtectedPage title="Riwayat keputusan">{() => <HistoryList />}</ProtectedPage>;
 }

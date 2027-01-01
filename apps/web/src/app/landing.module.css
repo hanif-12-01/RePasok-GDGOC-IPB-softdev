@@ -1,7 +1,20 @@
 /* Dasar halaman publik. Aturan elemen memakai :where() supaya gaya tiap bagian mudah menimpanya. */
 .page {
-  background: #eff4ee;
-  color: #10261d;
+  --l-ink: #0e2239;
+  --l-muted: #4a5d6e;
+  --l-brand: #0c7f6d;
+  --l-brand-deep: #08594d;
+  --l-sea: #2bb7b9;
+  --l-sea-deep: #0d7c8a;
+  --l-sky: #e3f4f4;
+  --l-paper: #fbf9f4;
+  --l-line: #e5e5dd;
+  --l-ok: #0c6b4d;
+  --l-amber: #f2a93b;
+  --l-coral: #e4573d;
+  --l-lift: 0 1px 2px rgba(14, 34, 57, 0.06), 0 18px 40px -22px rgba(14, 34, 57, 0.35);
+  background: var(--l-paper);
+  color: var(--l-ink);
   font-size: 1.0625rem;
   line-height: 1.6;
   min-height: 100vh;
@@ -43,14 +56,14 @@
 }
 
 :where(.page) :where(a, button, input, summary, [tabindex]):focus-visible {
-  outline: 3px solid #0b7552;
+  outline: 3px solid var(--l-sea-deep);
   outline-offset: 3px;
 }
 
 /* Tanpa JavaScript tidak ada tombol yang tampak aktif tetapi mati. */
 @media (scripting: none) {
   .page [data-js] {
-    display: none;
+    display: none !important;
   }
 }
 
@@ -82,263 +95,95 @@
   padding-inline: clamp(20px, 4.5vw, 72px);
 }
 
-/* penutupnya pendek, supaya satu layar dengan kaki halaman */
-.closing.demo {
-  scroll-margin-top: 73px;
-}
-
-/* ---------- ruang kerja ---------- */
-
-/* tiap akun satu panel setinggi layar: layar desktop dan HP dari aplikasi aslinya, besar-besar */
-.work {
-  padding-block: 32px clamp(32px, 5vw, 72px);
-  background: #fff; /* putih supaya batasnya dengan demo terbaca tanpa garis */
-  scroll-margin-top: 73px;
-}
-
-.work h2 {
-  margin-bottom: 24px;
-  font-size: clamp(28px, 2.9vw, 48px);
-}
-
-.spaces {
-  display: grid;
-  gap: clamp(20px, 2.4vw, 32px);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.spaces li {
-  display: grid;
-  grid-template-columns: minmax(280px, 3.4fr) minmax(0, 10fr);
-  gap: clamp(24px, 3vw, 56px);
-  align-items: center;
-  /* judul bagian dan panel pertama pas satu layar */
-  min-height: min(780px, calc(100svh - 185px));
-  padding: clamp(20px, 2.4vw, 44px);
-  border-radius: 28px;
-  background: radial-gradient(120% 100% at 70% 40%, #1a6149 0%, #0d3b2b 70%);
-  color: #f6f7ef;
-}
-
-/* panel toko: gambar di kiri, tulisan di kanan, berlatar terang */
-.spaces li:nth-child(even) {
-  grid-template-columns: minmax(0, 10fr) minmax(280px, 3.4fr);
-  background: radial-gradient(#bcd5c3 1px, transparent 1.6px) 0 0 / 22px 22px #e4efe6;
-  color: #10261d;
-}
-
-.spaces li:nth-child(even) .about {
-  order: 2;
-}
-
-.spaces h3 {
-  margin-bottom: 14px;
-  font-size: clamp(24px, 2.6vw, 44px);
-  letter-spacing: -0.035em;
-}
-
-.about p {
-  max-width: 42ch;
-  margin: 0;
-  font-size: clamp(16px, 1.2vw, 21px);
-}
-
-/* nama menu seperti di aplikasinya */
-.about .menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 24px;
-}
-
-.menu span:not([class]) {
-  padding: 4px 13px;
-  border: 1.5px solid currentColor;
-  border-radius: 999px;
-  font-size: 14.5px;
-  font-weight: 700;
-}
-
-.devices {
-  position: relative;
-  width: min(100%, calc((100svh - 290px) * 1.75)); /* muat setinggi layar */
-  margin-inline: auto;
-  padding-bottom: 2%;
-}
-
-.laptop {
-  position: relative;
-  width: 82%;
-  margin-left: 4%;
-  padding: 1.2% 1.2% 1.6%;
-  border-radius: 16px 16px 0 0;
-  background: #0a1a14;
-  box-shadow: 0 40px 70px -30px rgba(0, 0, 0, 0.55);
-}
-
-/* alas laptop */
-.laptop::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: -5%;
-  right: -5%;
-  height: 14px;
-  border-radius: 0 0 16px 16px;
-  background: linear-gradient(#d5ded8, #869a8e);
-}
-
-.page .laptop img {
-  width: 100%;
-  border-radius: 6px;
-}
-
-.phone {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 24%;
-  padding: 0.9%;
-  border-radius: 13% / 6%;
-  background: #0a1a14;
-  box-shadow: 0 30px 60px -18px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.22);
-}
-
-.page .phone img {
-  width: 100%;
-  border-radius: 10% / 4.6%;
-}
-
-/* jendela sedang: tulisan di atas, layar di bawahnya */
-@media (max-width: 1000px) {
-  .spaces li,
-  .spaces li:nth-child(even) {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-    gap: 24px;
-  }
-
-  .spaces li:nth-child(even) .about {
-    order: 0;
-  }
-
-  .devices {
-    width: min(100%, calc((100svh - 400px) * 1.75));
-  }
-}
-
-/* di ponsel HP-nya dibesarkan dan turun melewati laptop supaya tetap terbaca */
-@media (max-width: 600px) {
-  .devices {
-    width: 100%;
-    padding-bottom: 66%;
-  }
-
-  .laptop {
-    width: 92%;
-  }
-
-  .phone {
-    width: 46%;
-  }
-}
-
-/* ---------- penutup ---------- */
-
-/* Satu layar bersama kaki halaman: gambar 3D besar, tulisan di kiri bawah seperti pembuka. */
-.closing {
-  --kaki: 85px; /* tinggi kaki halaman */
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: max(440px, calc(100svh - 73px - var(--kaki)));
-  padding-bottom: clamp(28px, 6vh, 72px);
-  background: radial-gradient(120% 90% at 66% 42%, #1a6149 0%, #0d3b2b 55%, #092a1f 100%);
-  color: #f6f7ef;
-  scroll-margin-top: 73px;
-}
-
-.closing > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: right center;
-}
-
-/* bayangan di kiri bawah supaya tulisan tetap terbaca di atas gambar */
-.closing::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top right, rgba(9, 42, 31, 0.9) 0%, rgba(9, 42, 31, 0.6) 30%, rgba(9, 42, 31, 0) 52%);
-  pointer-events: none;
-}
-
-.closing > div {
-  position: relative;
-  z-index: 1;
-}
-
-.closing .actions a:not(:first-child) {
-  background: rgba(9, 42, 31, 0.72);
-}
-
-.closing h2 {
-  max-width: 13ch;
-  font-size: clamp(36px, 4.6vw, 80px);
-  text-shadow: 0 1px 18px rgba(9, 40, 29, 0.9);
-}
-
+/* tombol utama dan pendamping */
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: clamp(20px, 2.4vw, 36px);
 }
 
 .actions a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
+  gap: 10px;
+  min-height: 56px;
   padding: 0 26px;
-  border: 1.5px solid rgba(246, 247, 239, 0.38);
-  border-radius: 12px;
-  color: #f6f7ef;
+  border: 1.5px solid rgba(14, 34, 57, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--l-ink);
+  font-size: 17px;
   font-weight: 700;
   text-decoration: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.actions a:hover {
+  border-color: var(--l-ink);
+  background: #fff;
 }
 
 .actions a:first-child {
-  border-color: #c8f07c;
-  background: #c8f07c;
-  color: #0d3b2b;
+  border-color: var(--l-brand);
+  background: var(--l-brand);
+  color: #fff;
+}
+
+.actions a:first-child:hover {
+  border-color: var(--l-brand-deep);
+  background: var(--l-brand-deep);
+}
+
+/* ---------- penutup: laut yang sama, satu ajakan ---------- */
+
+.closing {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  min-height: min(760px, calc(100svh - 73px - 84px));
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--l-paper) 0%, #c9efec 34%, #78dadd 100%);
+}
+
+.closing > div {
+  z-index: 1;
+  padding: 56px 0 56px max(clamp(20px, 4.5vw, 72px), calc((100vw - 1640px) / 2 + 72px));
+}
+
+.closing h2 {
+  max-width: 11ch;
+  margin-bottom: 30px;
+  font-size: clamp(38px, 4.8vw, 82px);
+}
+
+.page .closing > img {
+  justify-self: center;
+  width: 112%;
+  max-width: none;
+  margin-right: -6%;
 }
 
 .footer {
-  border-top: 1px solid rgba(246, 247, 239, 0.14);
-  background: #0d3b2b;
-  color: rgba(246, 247, 239, 0.76);
-  font-size: 14.5px;
+  background: #0b2539;
+  color: #b9c9d4;
+  font-size: 15px;
 }
 
 .footer > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px 32px;
-  padding-block: 22px;
+  padding-block: 20px;
 }
 
 .footer [data-logo] {
   display: block;
   width: auto;
-  height: 40px;
+  height: 38px;
 }
 
 .footer p {
@@ -347,30 +192,31 @@
 
 [data-surface="dark"] :is(a, button):focus-visible,
 .footer a:focus-visible {
-  outline-color: #c8f07c;
+  outline-color: #8ee6de;
 }
 
 @media (max-width: 900px) {
-  /* di layar sempit gambarnya di atas tulisan, dilebarkan melewati tepi supaya tetap besar */
   .closing {
-    --kaki: 191px;
-    overflow: hidden;
-    padding-block: 16px 28px;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .closing > div {
+    padding: 48px clamp(20px, 4.5vw, 72px) 0;
+  }
+
+  .closing h2 {
+    margin-bottom: 22px;
   }
 
   .page .closing > img {
-    position: static;
-    width: 140%;
-    max-width: none;
-    height: auto;
-    margin: auto 0;
-    align-self: center;
+    width: 124%;
+    margin: -8px -12% 0;
   }
 }
 
-/* jendela sedang yang pendek: gambar penutup ikut tinggi layar, supaya satu layar dengan kaki halaman */
-@media (min-width: 601px) and (max-width: 900px) {
-  .page .closing > img {
-    width: min(140%, calc((100svh - 360px) * 1.89));
+@media (max-width: 420px) {
+  .actions a {
+    flex: 1 1 100%;
   }
 }

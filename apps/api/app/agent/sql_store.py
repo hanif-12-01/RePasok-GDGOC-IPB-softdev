@@ -73,6 +73,8 @@ def _job(row: m.AgentJob) -> JobRecord:
 def _batch(row: m.AgentBatch) -> BatchRecord:
     return BatchRecord(
         batch_id=row.id,
+        chat_user_id=row.chat_user_id,
+        thread_id=row.thread_id,
         distributor_id=row.distributor_id,
         instruction=row.instruction,
         status=row.status,
@@ -606,6 +608,8 @@ class SqlAgentStore:
                     select(m.AgentBatch)
                     .where(
                         m.AgentBatch.distributor_id == batch.distributor_id,
+                        m.AgentBatch.chat_user_id == batch.chat_user_id,
+                        m.AgentBatch.thread_id == batch.thread_id,
                         m.AgentBatch.id != batch.batch_id,
                         m.AgentBatch.created_at.between(since, batch.created_at),
                     )

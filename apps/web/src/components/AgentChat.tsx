@@ -1,16 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { ChatHistory } from "@/components/ChatHistory";
+import { Skeleton } from "@/components/Empty";
+import { Icon } from "@/components/Icon";
 import { ErrorNotice } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StoreMark } from "@/components/StoreMark";
 import { apiGet, apiMutate, wakeAgent } from "@/lib/api-client";
-import { headline, stockoutText, taskBadge, WORKING } from "@/lib/batch";
+import { headline, taskBadge, WORKING } from "@/lib/batch";
+import { activeThread, openThread, readDraft, writeDraft } from "@/lib/chat";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDate, formatDayMonth, formatStore } from "@/lib/format";
+import { formatDate, formatStore } from "@/lib/format";
 import { useAction, usePolling, useResource } from "@/lib/hooks";
-import { notAllowedText, reasonText, RISK_TEXT } from "@/lib/labels";
+import { notAllowedText, reasonText } from "@/lib/labels";
 import type {
   BatchOrderFlag,
   BatchStatusPayload,
@@ -20,10 +33,8 @@ import type {
   ProposalListItem,
 } from "@/lib/types";
 
-const ASK_WORST = "Toko mana yang paling terancam?";
-const SECURE_ALL = "Amankan semua toko yang terancam kehabisan";
-const ASK_FULL = "Gudang toko mana yang akan kepenuhan?";
-const MAX_LENGTH = 128; // sama dengan batas server
+const MAX_LENGTH = 500; // sama dengan batas server
+const clock = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 /** Agen masih bekerja, atau menunggu stok dari toko yang bisa melahirkan tugas pengganti. */
 const isLive = (turn: BatchStatusPayload) =>
@@ -71,20 +82,28 @@ function Steps({ turn }: { turn: BatchStatusPayload }) {
   );
 }
 
+const SETTLED = ["DISCARDED", "STALE", "REJECTED", "EXPIRED"];
+
+/** Kartu usulan: perubahan jadwalnya dan langkah berikutnya. Keputusan tetap di tangan manusia. */
 function Draft({
   task,
   impact,
+  onPublish,
   onDiscard,
   busy,
 }: {
   task: BatchTask;
   impact?: DistributorImpact;
+  onPublish: () => void;
   onDiscard: () => void;
   busy: boolean;
 }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"publish" | "discard" | null>(null);
   const badge = taskBadge(task);
-  const isDraft = task.proposal_state === "DRAFT";
+  const state = task.proposal_state;
+  const isDraft = state === "DRAFT";
+  const id = encodeURIComponent(task.proposal_id ?? "");
+  const partner = task.partner_store_id ? formatStore(task.partner_store_id) : "toko lain";
   return (
     <li className="chat-draft">
       <div className="chat-draft-head">
@@ -93,47 +112,59 @@ function Draft({
           {task.partner_store_id && <StoreMark storeId={task.partner_store_id} />}
         </span>
         <strong>
-          {formatStore(task.store_id)} tukar dengan{" "}
-          {task.partner_store_id ? formatStore(task.partner_store_id) : "toko lain"}
+          {formatStore(task.store_id)} tukar dengan {partner}
         </strong>
         <StatusBadge label={badge.label} tone={badge.tone} />
       </div>
-      {impact && task.proposal_state !== "DISCARDED" && task.proposal_state !== "STALE" && (
+      {impact && !SETTLED.includes(state ?? "") && (
         <dl>
           {impact.orders.map((row) => (
             <div key={row.order_id}>
               <dt>{formatStore(row.store_id)}</dt>
               <dd>
-                <s>{formatDate(row.current_eta_date)}</s> menjadi <b>{formatDate(row.proposed_eta_date)}</b>
+                <s>{formatDate(row.current_eta_date)}</s> <span className="sr-only">menjadi</span>
+                <Icon name="arrow" size={16} /> <b>{formatDate(row.proposed_eta_date)}</b>
+                {state === "PENDING" && (
+                  <small>{row.decision === "APPROVE" ? "Sudah setuju" : "Belum menjawab"}</small>
+                )}
               </dd>
             </div>
           ))}
         </dl>
       )}
       {asking && isDraft ? (
-        <div className="actions" role="group" aria-label="Konfirmasi buang draf">
-          <span>Buang draf ini? Jadwal tidak berubah.</span>
-          <button type="button" className="primary" autoFocus onClick={onDiscard} disabled={busy}>
-            {busy ? "Membuang…" : "Ya, buang"}
+        <div className="actions" role="group" aria-label={asking === "publish" ? "Konfirmasi kirim" : "Konfirmasi buang draf"}>
+          <span>
+            {asking === "publish"
+              ? `${formatStore(task.store_id)} dan ${partner} akan diminta menjawab. Jadwal belum berubah.`
+              : "Buang draf ini? Jadwal tidak berubah."}
+          </span>
+          <button type="button" className="primary" autoFocus disabled={busy} onClick={asking === "publish" ? onPublish : onDiscard}>
+            {busy ? "Memproses…" : asking === "publish" ? "Ya, kirim" : "Ya, buang"}
           </button>
-          <button type="button" onClick={() => setAsking(false)} disabled={busy}>
+          <button type="button" onClick={() => setAsking(null)} disabled={busy}>
             Kembali
           </button>
         </div>
       ) : (
-        task.proposal_state !== "DISCARDED" && (
+        state !== "DISCARDED" && (
           <div className="actions">
             <Link
-              className={isDraft ? "button primary" : "button"}
-              href={`/usulan/${encodeURIComponent(task.proposal_id ?? "")}`}
+              className={isDraft || state === "READY" ? "button primary" : "button"}
+              href={state === "READY" ? `/pengesahan/${id}` : `/usulan/${id}`}
             >
-              {isDraft ? "Tinjau" : "Buka usulan"}
+              {isDraft ? "Tinjau" : state === "READY" ? "Periksa dan sahkan" : "Buka usulan"}
               <span className="sr-only"> pesanan {task.order_id}</span>
             </Link>
             {isDraft && (
-              <button type="button" onClick={() => setAsking(true)}>
-                Buang<span className="sr-only"> draf pesanan {task.order_id}</span>
-              </button>
+              <>
+                <button type="button" onClick={() => setAsking("publish")}>
+                  Kirim ke toko<span className="sr-only"> untuk pesanan {task.order_id}</span>
+                </button>
+                <button type="button" className="quiet" onClick={() => setAsking("discard")}>
+                  Buang<span className="sr-only"> draf pesanan {task.order_id}</span>
+                </button>
+              </>
             )}
           </div>
         )
@@ -166,14 +197,14 @@ function sentence(turn: BatchStatusPayload): string {
 
 function Turn({
   turn,
-  impactOf,
-  onDiscard,
+  proposalOf,
+  onDecide,
   onStop,
   busy,
 }: {
   turn: BatchStatusPayload;
-  impactOf: (proposalId: string) => DistributorImpact | undefined;
-  onDiscard: (turn: BatchStatusPayload, task: BatchTask) => void;
+  proposalOf: (proposalId: string | null) => ProposalListItem | undefined;
+  onDecide: (turn: BatchStatusPayload, task: BatchTask, verb: "publish" | "discard") => void;
   onStop: (turn: BatchStatusPayload) => void;
   busy: string | null;
 }) {
@@ -183,7 +214,10 @@ function Turn({
   const notices = turn.plan?.not_allowed.filter((code) => !(turn.reply && code === "UNSUPPORTED")) ?? [];
   return (
     <>
-      <p className="bubble mine">{turn.instruction}</p>
+      <p className="bubble mine">
+        {turn.instruction}
+        <time dateTime={turn.created_at}>{clock.format(new Date(turn.created_at))}</time>
+      </p>
       <div className="bubble" data-working={turn.active}>
         {turn.note && <p>{turn.note}</p>}
         <p>
@@ -197,15 +231,25 @@ function Turn({
         ))}
         {drafts.length > 0 && (
           <ul className="chat-drafts">
-            {drafts.map((task) => (
-              <Draft
-                key={task.job_id}
-                task={task}
-                impact={impactOf(task.proposal_id ?? "")}
-                onDiscard={() => onDiscard(turn, task)}
-                busy={busy === task.proposal_id}
-              />
-            ))}
+            {drafts.map((task) => {
+              const proposal = proposalOf(task.proposal_id);
+              const impact = proposal?.my_impact;
+              return (
+                <Draft
+                  key={task.job_id}
+                  // Daftar usulan lebih baru daripada pesan ini: toko bisa menjawab belakangan.
+                  task={{
+                    ...task,
+                    proposal_state: proposal?.state ?? task.proposal_state,
+                    proposal_revision: proposal?.revision ?? task.proposal_revision,
+                  }}
+                  impact={impact && "orders" in impact ? impact : undefined}
+                  onPublish={() => onDecide(turn, task, "publish")}
+                  onDiscard={() => onDecide(turn, task, "discard")}
+                  busy={busy === task.proposal_id}
+                />
+              );
+            })}
           </ul>
         )}
         {others.length > 0 && (
@@ -228,24 +272,148 @@ function Turn({
   );
 }
 
-/** Percakapan admin gudang dengan agen: bertanya, menyuruh, lalu memutuskan drafnya. */
-export function AgentChat({
+type Props = {
+  userId: string;
+  risks: BatchOrderFlag[] | null;
+  proposals: ProposalListItem[];
+  /** Jadwal atau usulan mungkin berubah; selesai setelah data baru dimuat. */
+  onSettled: () => Promise<unknown>;
+  /** Pesanan yang sedang dibuka di papan: contoh pertanyaan mengikuti tokonya. */
+  focus?: BatchOrderFlag;
+  /** Pertanyaan dari layar lain, mis. tombol Tanya agen. */
+  ask?: { text: string; id: number } | null;
+  /** Halaman penuh dengan riwayat di samping; tanpa ini berupa panel di sebelah jadwal. */
+  page?: boolean;
+};
+
+export function AgentChat({ userId, page = false, ...props }: Props) {
+  const [thread, setThread] = useState("");
+  const [listing, setListing] = useState(false);
+  const [stamp, setStamp] = useState(0);
+  useEffect(() => setThread(activeThread(userId)), [userId]);
+  const sent = useCallback(() => setStamp((count) => count + 1), []);
+  useEffect(() => setListing(false), [props.ask]);
+
+  function choose(id: string) {
+    openThread(userId, id);
+    setThread(id);
+    setListing(false);
+  }
+  const startNew = () => choose(crypto.randomUUID());
+
+  return (
+    <section className="command" data-page={page} data-listing={listing} aria-labelledby="judul-agen">
+      {(page || listing) && (
+        <div className="chat-side">
+          <button type="button" className="chat-new" onClick={startNew}>
+            <Icon name="plus" size={18} /> Chat baru
+          </button>
+          <ChatHistory current={thread} stamp={stamp} onOpen={choose} onGone={startNew} />
+        </div>
+      )}
+      <div className="chat-main">
+        <div className="chat-head">
+          <h2 id="judul-agen">
+            <i aria-hidden="true">
+              <Icon name="spark" size={18} />
+            </i>
+            Agen RePasok
+          </h2>
+          <div>
+            <button type="button" title="Chat baru" aria-label="Chat baru" onClick={startNew}>
+              <Icon name="plus" />
+            </button>
+            <button
+              type="button"
+              title="Riwayat percakapan"
+              aria-label="Riwayat percakapan"
+              aria-expanded={listing}
+              onClick={() => setListing(!listing)}
+            >
+              <Icon name={listing ? "close" : "history"} />
+            </button>
+            {!page && (
+              <Link href="/agen" title="Buka layar penuh" aria-label="Buka percakapan layar penuh">
+                <Icon name="expand" />
+              </Link>
+            )}
+          </div>
+        </div>
+        {thread && <Conversation key={thread} {...props} thread={thread} onSent={sent} onLost={startNew} />}
+      </div>
+    </section>
+  );
+}
+
+type Example = { icon: ComponentProps<typeof Icon>["name"]; text: string };
+
+/** Contoh perintah dari keadaan stok sekarang; yang sedang dibuka di papan didahulukan. */
+function examplesFor(risks: BatchOrderFlag[] | null, focus: BatchOrderFlag | undefined): Example[] {
+  const threatened = risks?.filter((flag) => flag.risk === "AT_RISK" || flag.risk === "AT_RISK_IF_LATE") ?? [];
+  const safe = risks?.find((flag) => flag.risk === "SAFE" && !flag.blocker);
+  if (focus) {
+    const store = formatStore(focus.store_id);
+    const weak = threatened.includes(focus);
+    return [
+      { icon: "alert", text: weak ? `Kenapa ${store} terancam?` : `Apakah stok ${store} aman?` },
+      ...(weak && !focus.blocker ? [{ icon: "swap", text: `Amankan ${store} saja` } as const] : []),
+      ...(safe && safe !== focus
+        ? [{ icon: "box", text: `Kalau ${store} ditukar dengan ${formatStore(safe.store_id)}, aman tidak?` } as const]
+        : []),
+    ];
+  }
+  const first = threatened.find((flag) => !flag.blocker);
+  return [
+    { icon: "alert", text: "Toko mana yang paling terancam?" },
+    { icon: "swap", text: "Amankan semua toko yang terancam kehabisan" },
+    ...(risks?.some((flag) => flag.overfull_from)
+      ? [{ icon: "warehouse", text: "Gudang toko mana yang akan kepenuhan?" } as const]
+      : []),
+    ...(first && safe
+      ? [
+          {
+            icon: "box",
+            text: `Kalau ${formatStore(first.store_id)} ditukar dengan ${formatStore(safe.store_id)}, aman tidak?`,
+          } as const,
+        ]
+      : []),
+  ];
+}
+
+function situation(risks: BatchOrderFlag[] | null): string {
+  if (!risks) return "Saya sedang membaca keadaan stok semua toko.";
+  const stores = (flags: BatchOrderFlag[]) => new Set(flags.map((flag) => flag.store_id)).size;
+  const weak = stores(risks.filter((flag) => flag.risk === "AT_RISK" || flag.risk === "AT_RISK_IF_LATE"));
+  const full = stores(risks.filter((flag) => flag.overfull_from));
+  if (!weak && !full) return "Tidak ada toko yang terancam dalam tujuh hari ini, dari pesanan yang bisa diperiksa.";
+  const parts = [weak && `${weak} toko terancam kehabisan`, full && `${full} gudang akan kepenuhan`].filter(Boolean);
+  return `Saat ini ${parts.join(" dan ")}. Mau mulai dari mana?`;
+}
+
+const PAGE_SIZE = 20;
+
+function Conversation({
+  thread,
   risks,
   proposals,
   onSettled,
-}: {
-  risks: BatchOrderFlag[] | null;
-  proposals: ProposalListItem[];
-  /** Agen selesai atau draf dibuang: data lain di layar perlu dimuat ulang. */
-  onSettled: () => void;
-}) {
-  const conversation = useResource<ItemList<BatchStatusPayload>>("/conversation");
+  focus,
+  ask,
+  onSent,
+  onLost,
+}: Omit<Props, "userId" | "page"> & { thread: string; onSent: () => void; onLost: () => void }) {
+  const conversation = useResource<ItemList<BatchStatusPayload>>(
+    "/conversation?thread_id=" + encodeURIComponent(thread)
+  );
   const action = useAction(conversation.reload);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => readDraft(thread));
   const [sending, setSending] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ text: string; after: number } | null>(null);
   const [latest, setLatest] = useState<Record<string, BatchStatusPayload>>({});
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [away, setAway] = useState(false);
   const log = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   const loaded = conversation.data?.items ?? [];
   const known = new Set(loaded.map((turn) => turn.batch_id));
@@ -253,10 +421,13 @@ export function AgentChat({
     ...loaded.map((turn) => latest[turn.batch_id] ?? turn),
     ...Object.values(latest).filter((turn) => !known.has(turn.batch_id)),
   ];
+  const last = turns.at(-1);
   const working = turns.some((turn) => turn.active);
-  const threatened = risks?.filter((flag) => flag.risk === "AT_RISK" || flag.risk === "AT_RISK_IF_LATE") ?? [];
-  const overfull = risks?.filter((flag) => flag.overfull_from) ?? [];
-  const first = threatened.find((flag) => flag.blocker === null);
+  const blocked = working || action.busy !== null;
+  // Jawaban server hilang di jaringan, tetapi pesannya ternyata sampai.
+  const lost = failed && !(turns.length > failed.after && last?.instruction === failed.text) ? failed : null;
+  const examples = examplesFor(risks, focus);
+  const empty = conversation.data !== null && turns.length === 0 && !sending && !lost;
 
   const update = useCallback((turn: BatchStatusPayload) => {
     setLatest((all) => ({ ...all, [turn.batch_id]: turn }));
@@ -264,49 +435,116 @@ export function AgentChat({
 
   const wasWorking = useRef(false);
   useEffect(() => {
-    if (wasWorking.current && !working) onSettled();
+    if (wasWorking.current && !working) void onSettled();
     wasWorking.current = working;
   }, [working, onSettled]);
 
-  // Pesan terakhir Anda di atas kotak, supaya jawabannya terbaca dari awal. Halamannya sendiri tidak digulung.
-  const last = turns.at(-1);
-  const newest = `${turns.length}:${sending ?? ""}:${last?.status}:${last?.tools.length}:${last?.tasks.map((t) => t.status).join()}`;
+  // Tulisan yang belum terkirim bertahan saat pindah menu atau halaman dimuat ulang.
+  useEffect(() => writeDraft(thread, message || (lost?.text ?? "")), [thread, message, lost]);
+
+  // Kotak pesan tumbuh mengikuti isinya.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [message]);
+
   useEffect(() => {
-    const mine = log.current?.querySelectorAll<HTMLElement>(".mine");
-    const latest = mine?.[mine.length - 1];
-    if (latest) log.current?.scrollTo({ top: latest.offsetTop - 14 });
-  }, [newest]);
+    if (!ask) return;
+    setMessage(ask.text);
+    input.current?.focus();
+  }, [ask]);
+
+  // Pesan terakhir Anda diletakkan di atas supaya jawabannya terbaca dari awal.
+  // Berhenti mengikuti begitu Anda menggulir sendiri untuk membaca pesan lama.
+  const follow = useRef(true);
+  const placed = useRef(0);
+  const toLatest = useCallback(() => {
+    const box = log.current;
+    const mine = box?.querySelectorAll<HTMLElement>(".mine");
+    const newest = mine?.[mine.length - 1];
+    if (!box || !newest) return;
+    box.scrollTo({ top: newest.offsetTop - 14 });
+    placed.current = box.scrollTop;
+    follow.current = true;
+    setAway(false);
+  }, []);
+  const change = `${turns.length}:${sending ?? ""}:${lost ? 1 : 0}:${last?.status}:${last?.tools.length}:${last?.tasks
+    .map((task) => task.status)
+    .join()}`;
+  useEffect(() => {
+    if (follow.current) toLatest();
+  }, [change, toLatest]);
+
+  // Ponsel diputar atau jendela diubah ukurannya: pesan terakhir tetap di tempatnya.
+  useEffect(() => {
+    const box = log.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => follow.current && toLatest());
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [toLatest]);
+
+  function handleScroll() {
+    const box = log.current;
+    if (!box) return;
+    const fromEnd = box.scrollHeight - box.clientHeight - box.scrollTop;
+    follow.current = Math.abs(box.scrollTop - placed.current) < 40 || fromEnd < 40;
+    setAway(!follow.current && fromEnd > 160);
+  }
 
   function fill(text: string) {
     setMessage(text);
     input.current?.focus();
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const instruction = message.trim();
-    if (!instruction || working || action.busy) return;
+  function send(text: string) {
+    const instruction = text.trim();
+    if (!instruction || blocked) return;
+    follow.current = true;
+    setFailed(null);
     setSending(instruction);
-    setMessage("");
+    const after = turns.length;
     void action
       .run("send", async () => {
-        const { batch_id } = await apiMutate<{ batch_id: string }>("POST", "/batches", { instruction });
+        const { batch_id } = await apiMutate<{ batch_id: string }>("POST", "/batches", {
+          instruction,
+          thread_id: thread,
+        });
         update(await apiGet<BatchStatusPayload>(`/batches/${encodeURIComponent(batch_id)}`));
       })
-      .then((sent) => {
+      .then((ok) => {
         setSending(null);
-        if (!sent) setMessage(instruction);
+        if (ok) onSent();
+        else setFailed({ text: instruction, after });
       });
   }
 
-  function discard(turn: BatchStatusPayload, task: BatchTask) {
+  function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (!message.trim() || blocked) return;
+    const text = message;
+    setMessage("");
+    send(text);
+  }
+
+  function handleKey(event: KeyboardEvent) {
+    // Papan ketik ponsel: Enter membuat baris baru, kirim lewat tombolnya.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    submit();
+  }
+
+  function decide(turn: BatchStatusPayload, task: BatchTask, verb: "publish" | "discard") {
     if (!task.proposal_id) return;
-    void action.run(task.proposal_id, async () => {
-      await apiMutate("POST", `/proposals/${encodeURIComponent(task.proposal_id ?? "")}/discard`, {
-        revision: task.proposal_revision,
-      });
+    const id = task.proposal_id;
+    const revision = proposals.find((item) => item.proposal_id === id)?.revision ?? task.proposal_revision;
+    void action.run(id, async () => {
+      await apiMutate("POST", `/proposals/${encodeURIComponent(id)}/${verb}`, { revision });
       update(await apiGet<BatchStatusPayload>(`/batches/${encodeURIComponent(turn.batch_id)}`));
-      onSettled();
+      await onSettled();
     });
   }
 
@@ -316,40 +554,51 @@ export function AgentChat({
     });
   }
 
-  const impactOf = (proposalId: string) => {
-    const impact = proposals.find((item) => item.proposal_id === proposalId)?.my_impact;
-    return impact && "orders" in impact ? impact : undefined;
-  };
-  const safe = risks?.find((flag) => flag.risk === "SAFE" && flag.blocker === null);
-  const examples = [
-    ASK_WORST,
-    SECURE_ALL,
-    ...(first ? [`Amankan ${formatStore(first.store_id)} saja`] : []),
-    ...(first && safe
-      ? [`Kalau ${formatStore(first.store_id)} ditukar dengan ${formatStore(safe.store_id)}, aman tidak?`]
-      : []),
-  ];
-
   return (
-    <section className="command" aria-labelledby="judul-agen">
-      <div className="chat">
-        <div className="chat-head">
-          <h2 id="judul-agen">Tanya atau suruh agen</h2>
-          {turns.some((turn) => turn.model_mode === "MOCK") && (
-            <StatusBadge label="Model tiruan (MOCK)" tone="wait" />
+    <div className="chat">
+      <div className="chat-scroll">
+        <div
+          className="chat-log"
+          ref={log}
+          role="log"
+          aria-label="Percakapan dengan agen"
+          tabIndex={0}
+          onScroll={handleScroll}
+        >
+          {!conversation.data && conversation.loading && <Skeleton label="Memuat percakapan…" rows={3} />}
+          {empty && (
+            <div className="welcome">
+              <i aria-hidden="true">
+                <Icon name="spark" size={28} />
+              </i>
+              <h3>Apa yang ingin Anda atur?</h3>
+              <p>{situation(risks)}</p>
+              <ul>
+                {examples.map(({ icon, text }) => (
+                  <li key={text}>
+                    <button type="button" onClick={() => fill(text)}>
+                      <Icon name={icon} size={19} />
+                      <span>
+                        <span className="sr-only">Contoh: </span>
+                        {text}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        </div>
-        <div className="chat-log" ref={log} role="log" aria-label="Percakapan dengan agen" tabIndex={0}>
-          <p className="bubble">
-            Halo! Saya memeriksa stok semua toko dan mencarikan jadwal kiriman yang aman. Tanyakan keadaan toko,
-            minta saran, atau suruh saya mengamankannya.
-          </p>
-          {turns.map((turn) => (
+          {turns.length > shown && (
+            <button className="chip" type="button" onClick={() => setShown(shown + PAGE_SIZE)}>
+              Tampilkan pesan sebelumnya ({turns.length - shown})
+            </button>
+          )}
+          {turns.slice(-shown).map((turn) => (
             <Turn
               key={turn.batch_id}
               turn={turn}
-              impactOf={impactOf}
-              onDiscard={discard}
+              proposalOf={(id) => proposals.find((item) => item.proposal_id === id)}
+              onDecide={decide}
               onStop={stop}
               busy={action.busy}
             />
@@ -358,95 +607,87 @@ export function AgentChat({
             <>
               <p className="bubble mine">{sending}</p>
               <p className="bubble" data-working="true">
-                Membaca pesan Anda
+                Mengirim pesan Anda
                 <i className="chat-dots" aria-hidden="true" />
               </p>
             </>
           )}
+          {lost && !sending && (
+            <div className="bubble mine" data-failed="true" role="alert">
+              <p>{lost.text}</p>
+              <p className="muted">Belum terkirim. {action.error?.message}</p>
+              <div className="actions">
+                {action.error?.payload.code === "CHAT_DELETED" ? (
+                  <button type="button" onClick={onLost}>
+                    Mulai chat baru
+                  </button>
+                ) : (
+                  <button type="button" className="primary" disabled={blocked} onClick={() => send(lost.text)}>
+                    Kirim ulang
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    fill(lost.text);
+                    setFailed(null);
+                  }}
+                >
+                  Ubah
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-        {turns.filter(isLive).map((turn) => (
-          <Watch key={turn.batch_id} batchId={turn.batch_id} onChange={update} />
-        ))}
-        <ErrorNotice error={conversation.error} onRetry={() => void conversation.reload()} />
-        <ErrorNotice error={action.error} mutation />
-        <form onSubmit={submit}>
-          <label className="sr-only" htmlFor="pesan-agen">
-            Pesan untuk agen
-          </label>
-          <div className="command-box">
-            <input
-              id="pesan-agen"
-              ref={input}
-              maxLength={MAX_LENGTH}
-              autoComplete="off"
-              placeholder="Kenapa Toko A terancam?"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-            <button type="submit" disabled={!message.trim() || working || action.busy !== null}>
-              Kirim
-            </button>
-          </div>
+        {away && (
+          <button type="button" className="chat-latest" onClick={toLatest}>
+            <Icon name="down" size={16} /> Ke pesan terbaru
+          </button>
+        )}
+      </div>
+      {turns.filter(isLive).map((turn) => (
+        <Watch key={turn.batch_id} batchId={turn.batch_id} onChange={update} />
+      ))}
+      <ErrorNotice error={conversation.error} onRetry={() => void conversation.reload()} />
+      {!lost && !failed && <ErrorNotice error={action.error} mutation />}
+      <form onSubmit={submit}>
+        {!empty && !blocked && !message && conversation.data && (
           <div className="command-examples">
-            {examples.map((text) => (
+            {examples.slice(0, 3).map(({ text }) => (
               <button key={text} type="button" className="chip" onClick={() => fill(text)}>
                 <span className="sr-only">Contoh: </span>
                 {text}
               </button>
             ))}
           </div>
-        </form>
-        <p className="command-note">
-          Agen hanya membuat draf, paling banyak tiga sekali suruh. Anda dan kedua toko yang memutuskan.
-        </p>
-      </div>
-
-      <div className="threat">
-        {risks === null ? (
-          <p role="status">Memeriksa stok semua toko…</p>
-        ) : threatened.length === 0 ? (
-          <p role="status">
-            <strong>Semua toko aman</strong> Tidak ada yang terancam kehabisan dalam tujuh hari.
-          </p>
-        ) : (
-          <>
-            <p role="status">
-              <b>{threatened.length}</b> toko terancam dalam tujuh hari
-            </p>
-            <ul>
-              {threatened.map((flag) => (
-                <li key={flag.order_id}>
-                  <button type="button" onClick={() => fill(`Kenapa ${formatStore(flag.store_id)} terancam?`)}>
-                    <StoreMark storeId={flag.store_id} tone={RISK_TEXT[flag.risk].tone} />
-                    <span>
-                      <strong>{formatStore(flag.store_id)}</strong>
-                      <small>{stockoutText(flag) ?? RISK_TEXT[flag.risk].label}</small>
-                      <span className="threat-ask">Tanya sebabnya</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
         )}
-        {overfull.length > 0 && (
-          <div className="threat-full">
-            <p>
-              <strong>{overfull.length} gudang kepenuhan</strong> Isinya akan melebihi daya tampung saat kiriman tiba.
-            </p>
-            <ul aria-label="Gudang yang akan kepenuhan">
-              {overfull.map((flag) => (
-                <li key={flag.order_id}>
-                  {formatStore(flag.store_id)} <small>{formatDayMonth(flag.overfull_from ?? "")}</small>
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="threat-ask" onClick={() => fill(ASK_FULL)}>
-              Tanya agen
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+        <label className="sr-only" htmlFor="pesan-agen">
+          Pesan untuk agen
+        </label>
+        <div className="command-box">
+          <textarea
+            id="pesan-agen"
+            ref={input}
+            rows={1}
+            maxLength={MAX_LENGTH}
+            autoComplete="off"
+            placeholder="Tulis pesan…"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={handleKey}
+          />
+          <button type="submit" disabled={!message.trim() || blocked}>
+            <Icon name="send" size={18} />
+            <span className="sr-only">Kirim</span>
+          </button>
+        </div>
+      </form>
+      <p className="command-note">
+        {message.length > MAX_LENGTH - 100
+          ? `${message.length} dari ${MAX_LENGTH} karakter`
+          : "Agen menyiapkan draf. Anda dan kedua toko yang memutuskan."}
+        {turns.some((turn) => turn.model_mode === "MOCK") && <b>Model tiruan (MOCK)</b>}
+      </p>
+    </div>
   );
 }

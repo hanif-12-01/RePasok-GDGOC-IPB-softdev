@@ -1,5 +1,31 @@
 # Aset 3D landing page
 
+## Kepulauan di halaman depan (sejak 1 Januari 2027)
+
+Seluruh dunia di pembuka dan cerita "Cara kerja" dibentuk oleh skrip Blender kami sendiri
+(`apps/web/assets-src/blender/kepulauan.py`), tanpa model atau tekstur pihak ketiga. Cahaya dan bayangannya dihitung
+di Cycles lalu disimpan ke tekstur, jadi peramban tidak menghitung cahaya.
+
+| Berkas di `apps/web/public/landing/dunia/` | Isi | Ukuran |
+| --- | --- | --- |
+| `kepulauan.glb` | Semua bentuk, dimampatkan dengan Draco | 0,4 MB |
+| `gudang.webp`, `toko.webp`, `gerak.webp` | Warna dan cahaya yang sudah dihitung | 1,1 MB |
+| `pembuka`, `penutup`, `awal`, `masalah`, `agen`, `tukar`, `putusan`, `setuju`, `tolak` `.webp` | Gambar diam untuk ponsel, perangkat hemat data, atau tanpa WebGL | @ 0,1 MB |
+| `titik.json` | Letak label toko pada tiap gambar diam | 2 KB |
+
+Membuat ulang, dari `apps/web`:
+
+```powershell
+& $blender --background --factory-startup --python assets-src/blender/kepulauan.py -- $hasil bake
+node assets-src/poster-dunia.mjs http://localhost:3000 $gambar   # gambar diam dan titik.json dari halaman yang berjalan
+python assets-src/poster-dunia.py $gambar                       # tepi dilembutkan, disimpan sebagai WebP
+```
+
+Gambar layar aplikasi (`public/landing/app/`) diambil dari aplikasi sungguhan dengan data contoh dan model tiruan lewat
+`assets-src/potret-aplikasi.mjs`; sandi akun demo dibaca dari variabel `SANDI`. Jalankan lagi bila tampilannya berubah.
+
+Sisa dokumen ini menjelaskan adegan lama. Berkasnya masih ikut di repositori, jadi kredit pembuatnya tetap wajib ada.
+
 Sejak 24 Desember 2026 adegan 3D di `/` disusun dari model dan tekstur realistis buatan pihak ketiga, digabung dengan
 bangunan yang dibentuk oleh skrip Blender kami (`apps/web/assets-src/blender/realistic.py`). Bangunan, papan nama,
 jalan, dan tata letak dibuat oleh skrip; benda pada tabel di bawah bukan karya kami.

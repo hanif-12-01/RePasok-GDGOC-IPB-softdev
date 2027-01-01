@@ -106,7 +106,7 @@ function sceneAt(step: number, beat: number): Scene {
   }
   if (step === 2)
     return {
-      title: "Giliran ditukar, lalu diuji dulu.",
+      title: "Barang tetap. Giliran kirim yang ditukar.",
       text: "Kiriman Toko A dimajukan, kiriman pasangannya dimundurkan. Stoknya dihitung ulang, juga bila truk terlambat sehari.",
       mode: "usulan",
       pose: NEAR_B,
@@ -332,6 +332,15 @@ export function GuidedSupplyTour() {
           onSelect={setPicked}
           alt={`Ilustrasi gudang distributor dan tiga toko: ${LABELS[step].toLowerCase()}`}
         >
+          {step === 1 && (
+            <p className={styles.instruction}>“Amankan Toko A” · Agen memeriksa {beat < CHECKS.length ? "Toko B" : "Toko C"}</p>
+          )}
+          {step === 2 && (
+            <div className={styles.exchange} aria-label="Simulasi tukar jadwal">
+              <span>Toko A</span><span>Toko B</span>
+              <b>Hari ke-{SHOPS.B.arrival.awal}</b><b>Hari ke-{SHOPS.A.arrival.awal}</b>
+            </div>
+          )}
           {step === 0 && (
             <p className={stageStyles.badge} data-tone={scene.alerts.includes("A") ? "risk" : undefined}>
               Hari ke-{beat + 1}
@@ -371,7 +380,7 @@ export function GuidedSupplyTour() {
           return (
             <li key={label} data-active={i === step}>
               <div className={styles.step}>
-                <span className={styles.label}>{label}</span>
+                <span className={styles.label}>0{i + 1} / 04 · {label}</span>
                 <h3>{title}</h3>
                 <p>{text}</p>
                 <div className={styles.detail}>

@@ -379,7 +379,7 @@ function DistributorView({
           proposal.state === "EXPIRED" ||
           proposal.state === "DISCARDED") && (
           <Link className="button" href="/antrean">
-            Kembali ke antrean
+            Kembali ke jadwal
           </Link>
         )}
       </section>

@@ -195,7 +195,7 @@ def test_commands_belong_to_one_distributor(world, login, distributor):
     assert other.get("/batches").json()["items"] == []
     assert store_user.get(f"/batches/{batch_id}").status_code == 403
     assert _command(store_user).status_code == 403
-    assert distributor.post("/batches", {"instruction": "x" * 129}).status_code == 422
+    assert distributor.post("/batches", {"instruction": "x" * 501}).status_code == 422
 
 
 def test_commands_count_toward_the_hourly_limit(world, distributor, monkeypatch):
@@ -293,3 +293,47 @@ def test_the_conversation_forgets_old_turns(world, distributor, store):  # noqa:
     batch_id = _start(distributor, "bagaimana hasilnya?")
     _drain(store)
     assert "Toko B" not in _batch(distributor, batch_id)["reply"]
+
+
+def test_chat_threads_separate_context_and_keep_history(world, login, distributor, store):  # noqa: F811
+    a = "475d9662-4069-4ddc-96ac-d5d078c63b59"
+    b = "2bf23d55-cd12-45ec-be8e-0e20e97fc59d"
+
+    def send(thread, message):
+        response = distributor.post("/batches", {"thread_id": thread, "instruction": message})
+        assert response.status_code == 202, response.text
+        _drain(store)
+        return _batch(distributor, response.json()["batch_id"])
+
+    first = send(a, "amankan Toko A")
+    assert "Toko B" not in send(b, "bagaimana hasilnya?")["reply"]
+    assert "Toko A tukar dengan Toko B" in send(a, "bagaimana hasilnya?")["reply"]
+    with Session(world) as db, db.begin():
+        db.get(AgentBatch, first["batch_id"]).created_at = _now() - timedelta(hours=25)
+
+    again = login("distributor")
+    history = again.get("/conversations").json()["items"]
+    assert [(item["thread_id"], item["count"]) for item in history] == [(a, 2), (b, 1)]
+    assert history[0]["title"] == "amankan Toko A"
+    path = f"/conversation?thread_id={a}"
+    assert again.get(path).json()["items"][0]["batch_id"] == first["batch_id"]
+    assert login("distributor_lain").get(path).json()["items"] == []
+    assert login("toko_a").get("/conversations").status_code == 403
+
+    # mengganti judul dan menghapus hanya menyentuh percakapan milik sendiri
+    other = login("distributor_lain")
+    assert other.post(f"/conversations/{b}/rename", {"title": "Diambil"}).status_code == 404
+    assert other.post(f"/conversations/{b}/delete", {}).status_code == 404
+    assert again.post(f"/conversations/{b}/rename", {"title": "   "}).status_code == 422
+    assert again.post(f"/conversations/{b}/rename", {"title": " Cek hasil "}).status_code == 204
+    titles = {item["thread_id"]: item["title"] for item in again.get("/conversations").json()["items"]}
+    assert titles == {a: "amankan Toko A", b: "Cek hasil"}
+
+    assert again.post(f"/conversations/{a}/delete", {}).status_code == 204
+    assert [item["thread_id"] for item in again.get("/conversations").json()["items"]] == [b]
+    assert again.get(path).json()["items"] == []
+    assert again.post(f"/conversations/{a}/rename", {"title": "Kembali"}).status_code == 404
+    late = again.post("/batches", {"thread_id": a, "instruction": "amankan Toko A"})
+    assert (late.status_code, late.json()["code"]) == (409, "CHAT_DELETED")
+    # perintahnya tetap ada karena menjadi asal usulan
+    assert _batch(again, first["batch_id"])["instruction"] == "amankan Toko A"
