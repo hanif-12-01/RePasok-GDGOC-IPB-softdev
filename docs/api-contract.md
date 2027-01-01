@@ -24,6 +24,7 @@ Endpoint operasional di luar awalan: `GET /health` — liveness proses API (`db_
 | `PATCH /orders/{id}` | Toko / Distributor | `200` | Toko mengatur `opt_in`; distributor mengatur status label | Ada |
 | `POST /batches` | Distributor | `202` | Antrekan satu perintah untuk banyak pesanan | Ada |
 | `GET /batches` | Distributor | `200` | Lima perintah terakhir | Ada |
+| `GET /conversation` | Distributor | `200` | Percakapan dengan agen: enam pesan terakhir dalam 24 jam, terlama dulu | Ada |
 | `GET /batches/{id}` | Distributor pemilik | `200` | Batasan yang dipahami, tanda risiko, tugas, dan log alat koordinator | Ada |
 | `POST /batches/{id}/cancel` | Distributor | `200` | Hentikan sisa pekerjaan perintah | Ada |
 | `POST /analyses` | Distributor | `202` | Antrekan tugas analisis | Ada |
@@ -128,16 +129,19 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 - `POST /analyses/{id}/cancel` → bentuk yang sama. Tugas yang sudah selesai → `409 JOB_NOT_CANCELLABLE`; membatalkan tugas yang sudah `CANCELLED` tetap `200`.
 - Toko mendapat `403`; distributor lain mendapat `404`.
 
-### Perintah untuk banyak pesanan
+### Perintah dan percakapan dengan agen
 
 - `POST /batches` menerima `{instruction}` (1–128 karakter) → `{batch_id, status}`. Selama koordinator atau tugas perintah sebelumnya masih `QUEUED`/`RUNNING` → `409 BATCH_ACTIVE`. Ikut batas 30 analisis per jam (`429 RATE_LIMITED`).
-- `GET /batches/{id}`: `{batch_id, instruction, status, reason_code, created_at, active, model_mode, tools, plan, orders, tasks}`.
-  - Sebelum memeriksa pesanan, model wajib menilai isi kalimat lewat `plan_task` (`intent`). Sapaan, obrolan, atau permintaan yang seluruhnya di luar kemampuan agen menutup perintah dengan `CLOSED` / `NOT_A_COMMAND`: tidak ada pesanan yang diperiksa dan tidak ada tugas.
-  - `status` adalah status koordinator. `reason_code`: `NOT_A_COMMAND`, `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `NO_MATCHING_ORDER` (toko yang disebut tidak perlu atau tidak bisa dikerjakan), `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
+- `GET /batches/{id}`: `{batch_id, instruction, status, reason_code, created_at, active, model_mode, reply, note, tools, plan, orders, tasks}`.
+  - Sebelum memeriksa pesanan, model wajib menilai isi kalimat lewat `plan_task` (`intent`). Sapaan, obrolan, atau permintaan yang seluruhnya di luar kemampuan agen menutup perintah dengan `CLOSED` / `NOT_A_COMMAND`: tidak ada pesanan yang diperiksa dan tidak ada tugas. Pertanyaan berakhir `COMPLETED` / `ANSWERED` setelah pesanan diperiksa, juga tanpa tugas.
+  - `reply`: jawaban agen untuk pertanyaan atau obrolan, sudah diperiksa server dan memakai nama toko; `null` untuk perintah.
+  - `note`: penjelasan singkat agen yang menyertai tugas, diperiksa dengan cara yang sama; `null` bila tidak ada.
+  - `status` adalah status koordinator. `reason_code`: `NOT_A_COMMAND`, `ANSWERED`, `SUBTASKS_QUEUED`, `NO_ORDER_AT_RISK`, `NO_ORDER_ACTIONABLE`, `NO_MATCHING_ORDER` (toko yang disebut tidak perlu atau tidak bisa dikerjakan), `CANCELLED_BY_USER`, atau alasan gagal yang sama dengan analisis.
   - `active`: benar selama agen masih akan bekerja.
-  - `orders`: `{order_id, store_id, risk, blocker}` per pesanan; `risk` = `AT_RISK`, `AT_RISK_IF_LATE`, `SAFE`, `DATA_UNUSABLE`, atau `UNCHECKED`. Tidak ada angka stok.
-  - `tasks`: `{seq, order_id, store_id, job_id, status, reason_code, proposal_id, proposal_state, partner_order_id, partner_store_id, pending_store_ids}`; tugas terbaru per urutan.
-- `GET /orders/risks` → `{items: [{order_id, store_id, risk, blocker}], checked_at}` untuk distributor. Hitungan server yang sama dengan `scan_orders`; model tidak dipanggil, tanpa angka stok.
+  - `orders`: `{order_id, store_id, risk, blocker, runs_out_on, short_days, overfull_from, safe_partner_count}` per pesanan; `risk` = `AT_RISK`, `AT_RISK_IF_LATE`, `SAFE`, `DATA_UNUSABLE`, atau `UNCHECKED`. `runs_out_on` (perkiraan tanggal barang habis) dan `short_days` (lama kekurangan) terisi untuk `AT_RISK`, dan untuk `AT_RISK_IF_LATE` dengan anggapan kiriman telat sehari; selain itu `null`. `overfull_from` = perkiraan tanggal isi gudang mulai melebihi daya tampung menurut jadwal sekarang, terpisah dari `risk`; `null` bila cukup atau belum bisa dihitung. `safe_partner_count` = banyaknya kiriman yang aman diajak bertukar; `null` pada pindaian lama. Jumlah stok tidak ada.
+  - `tasks`: `{seq, order_id, store_id, job_id, status, reason_code, proposal_id, proposal_state, proposal_revision, partner_order_id, partner_store_id, pending_store_ids}`; tugas terbaru per urutan. `proposal_revision` dipakai untuk membuang draf.
+- `GET /conversation` → `{items: [...]}`; tiap item sama dengan `GET /batches/{id}`. Pesan yang sama ini juga yang diingat agen.
+- `GET /orders/risks` → `{items: [...], checked_at}` untuk distributor; tiap item sama dengan `orders` di atas. Hitungan server yang sama dengan `scan_orders`; model tidak dipanggil, tanpa jumlah stok.
 - `POST /batches/{id}/cancel` → bentuk yang sama. Membatalkan koordinator dan tugas yang belum menghasilkan draf; draf yang sudah ada tetap (bisa dibuang satu per satu). Tidak ada lagi yang bisa dihentikan → `409 BATCH_NOT_CANCELLABLE`.
 - `GET /analyses/{id}` menambah `batch_id`; untuk tugas dari perintah, `instruction` dan `plan` berasal dari perintahnya.
 - Toko mendapat `403`; distributor lain mendapat `404`.

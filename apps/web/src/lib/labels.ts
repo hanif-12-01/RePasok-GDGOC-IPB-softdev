@@ -127,6 +127,13 @@ const REASON_TEXT: Record<string, string> = {
   UNKNOWN_ORDER_REF: "Pesanan tidak dikenal.",
   NOT_QUEUEABLE: "Pesanan itu tidak bisa dijadikan tugas.",
   TOO_MANY_SUBTASKS: "Tugas melebihi batas per perintah.",
+  NO_ORDER_AT_RISK: "Tidak ada toko yang terancam kehabisan.",
+  // Pemeriksaan jawaban agen di percakapan (agent/reply)
+  REPLY_EMPTY: "Jawaban kosong, agen diminta mengulang.",
+  REPLY_INTERNAL_TEXT: "Jawaban memuat kode atau tautan, agen diminta mengulang.",
+  REPLY_UNKNOWN_NUMBER: "Jawaban memuat angka tanpa dasar, agen diminta mengulang.",
+  REPLY_FALSE_CLAIM: "Jawaban menyatakan hal yang belum terjadi, agen diminta mengulang.",
+  REPLY_REPLACED: "Jawaban agen tidak lolos pemeriksaan, diganti ringkasan aplikasi.",
 };
 
 const STAGE_LABELS: Record<string, string> = {
@@ -160,6 +167,9 @@ const TOOL_LABELS: Record<string, string> = {
   close_case: "Menutup kasus",
   scan_orders: "Memeriksa semua pesanan",
   queue_subtasks: "Menyusun daftar tugas",
+  check_swap: "Menghitung bila dua toko bertukar",
+  check_delay: "Menghitung bila kiriman telat",
+  answer_user: "Menjawab pertanyaan",
 };
 
 export function toolLabel(tool: string): string {

@@ -111,6 +111,26 @@ class BatchData:
     timezone_name: str
     orders: tuple[OrderBundle, ...]
     open_proposal_order_ids: frozenset[str] = frozenset()
+    rejected_pairs: frozenset[frozenset[str]] = frozenset()  # ditolak toko, jadwalnya masih sama
+
+
+@dataclass(frozen=True)
+class PastTask:
+    order_id: str
+    status: str
+    result_code: str | None = None
+    proposal_state: str | None = None
+    partner_order_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PastTurn:
+    """Satu pesan distributor sebelumnya beserta hasilnya saat ini."""
+
+    instruction: str
+    result_code: str | None
+    reply: str | None = None
+    tasks: tuple[PastTask, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -226,6 +246,10 @@ class AgentStore(Protocol):
     def get_batch(self, batch_id: str) -> BatchRecord | None: ...
 
     def load_batch(self, distributor_id: str, now_utc: datetime) -> BatchData: ...
+
+    def recent_turns(self, batch: BatchRecord, limit: int, since: datetime) -> list[PastTurn]:
+        """Percakapan distributor yang sama sebelum `batch`, dari yang terlama."""
+        ...
 
     def record_batch_step(self, lease: BatchLease, step: dict[str, Any]) -> None: ...
 

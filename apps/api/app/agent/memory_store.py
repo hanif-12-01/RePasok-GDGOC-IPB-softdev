@@ -19,6 +19,8 @@ from app.agent.ports import (
     JobRecord,
     LeaseLost,
     OrderBundle,
+    PastTask,
+    PastTurn,
     SimulationRunRecord,
     StaleData,
 )
@@ -302,6 +304,40 @@ class InMemoryAgentStore:
                 if self.slots[o.slot_id].distributor_id == distributor_id
             ),
             open_proposal_order_ids=frozenset(self._open_proposal_orders()),
+            rejected_pairs=frozenset(frozenset(pair) for pair in self.rejected_pairs),
+        )
+
+    def recent_turns(self, batch: BatchRecord, limit: int, since: datetime) -> list[PastTurn]:
+        past = [
+            b
+            for b in self.batches.values()
+            if b.distributor_id == batch.distributor_id
+            and b.batch_id != batch.batch_id
+            and since <= b.created_at <= batch.created_at
+        ]
+        past.sort(key=lambda b: b.created_at)
+        return [
+            PastTurn(
+                instruction=b.instruction,
+                result_code=b.result_code,
+                reply=(b.plan or {}).get("reply"),
+                tasks=tuple(
+                    self._past_task(j)
+                    for j in sorted(self.jobs.values(), key=lambda j: (j.created_at, j.job_id))
+                    if j.batch_id == b.batch_id
+                ),
+            )
+            for b in past[-limit:]
+        ]
+
+    def _past_task(self, job: JobRecord) -> PastTask:
+        draft = self.drafts.get(job.proposal_id) if job.proposal_id else None
+        partner = None
+        if draft:
+            run = self.runs[draft.run_id]
+            partner = next(o for o in (run.order_a_id, run.order_b_id) if o != job.order_id)
+        return PastTask(
+            job.order_id, job.status, job.result_code, draft.state if draft else None, partner
         )
 
     def _fence_batch(self, lease: BatchLease, *, running: bool) -> BatchRecord:

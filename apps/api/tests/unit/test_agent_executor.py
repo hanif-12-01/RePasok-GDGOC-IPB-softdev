@@ -148,8 +148,152 @@ def mock_intent(text: str) -> str:
     """Kata kunci sederhana untuk model tiruan; BUKAN ukuran kemampuan Gemini."""
     found = re.search(r"<instruksi>(.*)</instruksi>", text, re.S)
     words = found.group(1) if found else ""
-    asks = re.search(r"(?i)PO-|aman|jadwal|tukar|stok|habis|bantu|periksa|toko|kirim|ancam|atur", words)
-    return "ARRANGE_SCHEDULE" if asks else "NOT_A_REQUEST"
+    # Berandai-andai atau minta pendapat tetap pertanyaan, walau memakai kata "tukar" atau "amankan".
+    if re.search(r"(?i)\b(kalau|seandainya|andai|jika)\b.*\b(ditukar|tukar|telat|terlambat)\b", words):
+        return "QUESTION"
+    if re.match(r"(?i)(kalau|bagaimana dengan)\b.*PO-", words):  # kalimat lanjutan
+        earlier = re.findall(r"(?m)^Distributor: (.*)$", text)
+        if earlier:
+            return mock_intent(f"<instruksi>{earlier[-1]}</instruksi>")
+    if re.search(r"(?i)\b(menurut\w*|sebaiknya|saran\w*|pendapat\w*)\b", words) and not re.search(
+        r"(?i)\b(lalu|terus|dan|langsung)\s+(tolong\s+)?amankan\b", words
+    ):
+        return "QUESTION"
+    asks = re.search(r"(?i)PO-|aman|jadwal|tukar|stok|habis|bantu|periksa|toko|gudang|kirim|ancam|atur|hasil", words)
+    if not asks:
+        return "NOT_A_REQUEST"
+    orders = re.search(r"(?i)\b(amankan|aturkan|carikan|bantu|(?<!diajak )tukar(kan)?)\b", words)
+    wonders = re.search(r"(?i)\?|\b(mana|kenapa|mengapa|kapan|berapa|bagaimana|gimana|apakah)\b", words)
+    return "QUESTION" if wonders and not orders else "ARRANGE_SCHEDULE"
+
+
+_MOCK_RISK_WORDS = {
+    "AT_RISK": "terancam kehabisan barang sebelum kirimannya cukup",
+    "AT_RISK_IF_LATE": "aman, tetapi terancam bila kirimannya telat sehari",
+    "SAFE": "aman untuk 7 hari ke depan",
+    "DATA_UNUSABLE": "perlu memperbarui data stoknya",
+    "UNCHECKED": "kirimannya di luar 7 hari ke depan",
+}
+
+
+def mock_checks(text: str) -> list[tuple[str, dict]]:
+    """Hitungan "bagaimana kalau" yang diminta kalimatnya, untuk model tiruan."""
+    found = re.search(r"<instruksi>(.*)</instruksi>", text, re.S)
+    words = found.group(1) if found else ""
+    refs = re.findall(r"PO-[A-Z]+", words)
+    if re.search(r"(?i)\b(di)?tukar\b", words) and len(refs) >= 2:
+        return [("check_swap", {"order_ref": refs[0], "partner_ref": ref}) for ref in refs[1:4]]
+    if refs and re.search(r"(?i)\b(telat|terlambat)\b", words):
+        words = re.sub(r"(?i)\bdua hari\b", "2 hari", words)
+        shared = re.search(r"\b([123]) hari\b", words)
+        checks = []
+        for ref in refs[:4]:  # "PO-F telat 1 hari dan PO-E telat 2 hari": tiap toko lama telatnya sendiri
+            own = re.search(rf"{ref}\b(?:(?!PO-).)*?\b([123]) hari\b", words)
+            days = own or shared
+            checks.append(("check_delay", {"order_ref": ref, "days": days.group(1) if days else "1"}))
+        return checks
+    return []
+
+
+def _mock_swap_words(args: dict, result: dict) -> str:
+    pair = f"{args['order_ref']} dan {args['partner_ref']}"
+    stores = result.get("after_swap", [])
+    if result["result"] == "SAFE":
+        arrivals = " dan ".join(f"{s['order_ref']} {s['arrival_after_swap']}" for s in stores)
+        text = f"Kalau {pair} bertukar, keduanya aman, juga bila telat sehari. Tibanya jadi {arrivals}."
+    elif result["result"] == "NOT_NEEDED":
+        text = f"{pair} sudah aman tanpa ditukar."
+    elif result["result"] == "NOT_POSSIBLE":
+        text = f"{pair} tidak bisa ditukar."
+    else:
+        text = f"Menukar {pair} tidak aman."
+        for store in stores:
+            out = store["runs_out_on"] or store["runs_out_if_one_day_late"]
+            if out:
+                text += f" Barang {store['order_ref']} akan habis {out}."
+            if store["warehouse_overfull"]:
+                text += f" Gudang {store['order_ref']} akan kepenuhan."
+    reasons = result.get("reasons")
+    return text + (f" Catatan: {'; '.join(reasons)}." if reasons else "")
+
+
+def _mock_delay_words(args: dict, result: dict) -> str:
+    ref = args["order_ref"]
+    if result["result"] == "NOT_POSSIBLE":
+        return f"Keterlambatan {ref} belum bisa dihitung: {'; '.join(result['reasons'])}."
+    late = f"Kalau kiriman {ref} telat {args['days']} hari, tibanya {result['arrival_if_late']}"
+    if result["result"] == "SAFE":
+        text = f"{late} dan barangnya tetap cukup."
+    else:
+        text = f"{late} dan barangnya habis {result['runs_out_on']}."
+    full = result["warehouse_overfull_from"]
+    return text + (f" Gudangnya akan kepenuhan mulai {full}." if full else "")
+
+
+def _mock_order_words(order: dict) -> str:
+    text = f"{order['order_ref']} {_MOCK_RISK_WORDS[order['risk']]}. Kirimannya tiba {order['arrival']}"
+    if order["risk"] == "AT_RISK":
+        text += (
+            f", padahal barangnya diperkirakan habis {order['runs_out_on']}"
+            f" dan kurang selama {order['short_days']} hari"
+        )
+    if order["warehouse_overfull_from"]:
+        text += f". Gudangnya akan kepenuhan mulai {order['warehouse_overfull_from']}"
+    if order["safe_partners"]:
+        text += f". Yang aman diajak bertukar: {', '.join(order['safe_partners'])}"
+    return text + "."
+
+
+def mock_answer(text: str, orders: list[dict], checks: list[tuple[str, dict, dict]] = ()) -> str:
+    """Jawaban tetap untuk model tiruan; BUKAN ukuran kemampuan Gemini."""
+    found = re.search(r"<instruksi>(.*)</instruksi>", text, re.S)
+    words = found.group(1) if found else ""
+    if checks:
+        return "\n".join(
+            (_mock_swap_words if name == "check_swap" else _mock_delay_words)(args, result)
+            for name, args, result in checks
+        )
+    earlier = re.findall(r"(?m)^Agen: (.*)$", text)
+    if "hasil" in words.lower() and earlier:
+        return f"Hasil terakhir: {earlier[-1]}."
+    asked = re.findall(r"PO-[A-Z]+", words)
+    if asked:
+        return "\n".join(_mock_order_words(o) for o in orders if o["order_ref"] in asked)
+    full = [o for o in orders if o["warehouse_overfull_from"]]
+    warning = (
+        "Gudang yang akan kepenuhan: "
+        + ", ".join(f"{o['order_ref']} mulai {o['warehouse_overfull_from']}" for o in full)
+        + "."
+        if full
+        else "Tidak ada gudang yang akan kepenuhan."
+    )
+    if re.search(r"(?i)\b(gudang\w*|penuh|kepenuhan)\b", words):
+        return warning
+    risky = [o for o in orders if o["risk"] == "AT_RISK"]
+    if not risky:
+        return "Tidak ada toko yang terancam kehabisan barang dalam 7 hari ke depan."
+    lines = [f"Yang paling terancam: {', '.join(o['order_ref'] for o in risky)}."]
+    for order in risky:
+        lines[0] += f" {order['order_ref']} habis {order['runs_out_on']}, kurang {order['short_days']} hari."
+    if re.search(r"(?i)\b(menurut\w*|sebaiknya|saran\w*|dulu\w*|pilih)\b", words):
+        facts = {(o["runs_out_on"], o["short_days"], len(o["safe_partners"])) for o in risky}
+        lines.append(
+            f"Saran saya: dahulukan {risky[0]['order_ref']}."
+            if len(risky) == 1
+            else "Semuanya sama gawat, jadi saya sarankan amankan semuanya."
+            if len(facts) == 1
+            else "Saran saya: dahulukan yang habis lebih dulu."
+        )
+    else:
+        lines.append("Mau saya carikan jadwal aman?")
+    if re.search(r"(?i)\b(khawatir\w*|awasi|diawasi|kondisi|keadaan|aman)\b", words):
+        lines.append(warning)
+    if re.search(r"(?i)\b(peluang|probabilitas|kemungkinan)", words):
+        lines.append(
+            "Saya belum punya riwayat keterlambatan kiriman, jadi tidak ada angka peluang. "
+            "Ini dari perkiraan stok 7 hari."
+        )
+    return "\n".join(lines)
 
 
 class PolicyMockModel:
@@ -172,6 +316,7 @@ class PolicyMockModel:
         self.seen.append(user_text)
         self._opening = user_text
         self._pending, self._runs, self._top, self._last = [], [], None, {}
+        self._checks: list[tuple[str, dict, dict]] = []
         return self
 
     def next_calls(self, allowed_tools, timeout_seconds):
@@ -183,12 +328,27 @@ class PolicyMockModel:
             # Hanya koordinator (punya alat sendiri) yang wajib menilai isi kalimat.
             if self.options[-1].get("tools") == BATCH_TOOLS:
                 args["intent"] = mock_intent(self._opening)
+                if args["intent"] == "NOT_A_REQUEST" and not re.search(
+                    r"(?i)<instruksi>(hai|halo|pagi|siang|sore|malam)\b", self._opening
+                ):
+                    args["reply"] = (
+                        "Maaf, saya hanya bisa membantu soal jadwal kiriman. "
+                        "Coba tanyakan toko mana yang terancam kehabisan barang."
+                    )
+        elif name == "answer_user":
+            wanted = mock_checks(self._opening)
+            if len(self._checks) < len(wanted) and "check_swap" in allowed_tools:
+                name, args = wanted[len(self._checks)]
+            else:
+                args = {"text": mock_answer(self._opening, self._last["orders"], self._checks)}
         elif name == "scan_orders":  # koordinator
             args = {}
         elif name == "queue_subtasks":
             limit = self._last.get("max_subtasks", 0)
             wanted = mock_targets(self._opening)
             queueable = self._last.get("queueable", [])
+            if re.search(r"(?i)\bsatu\b[^.]*\bsaja\b", self._opening):
+                limit = 1
             args = {"order_refs": [r for r in queueable if not wanted or r in wanted][:limit]}
         elif name in ("read_case", "find_candidates"):
             args = {"order_ref": "PO-A"}
@@ -210,8 +370,10 @@ class PolicyMockModel:
         return [ModelToolCall(name, args)]
 
     def add_results(self, results) -> None:
-        for _, result in results:
+        for call, result in results:
             self.seen.append(json.dumps(result))
+            if call.name in ("check_swap", "check_delay"):
+                self._checks.append((call.name, call.args, result))
             self._last = {**self._last, **result}
             if "candidates" in result:
                 self._pending = list(result["candidates"])

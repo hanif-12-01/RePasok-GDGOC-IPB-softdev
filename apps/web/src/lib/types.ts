@@ -136,12 +136,20 @@ export interface AnalysisStatusPayload {
 
 export type BatchRisk = "AT_RISK" | "AT_RISK_IF_LATE" | "SAFE" | "DATA_UNUSABLE" | "UNCHECKED";
 
-/** Hasil pindaian satu pesanan: tanda saja, tanpa angka stok. */
+/** Hasil pindaian satu pesanan, tanpa jumlah stok. */
 export interface BatchOrderFlag {
   order_id: string;
   store_id: string;
   risk: BatchRisk;
   blocker: string | null;
+  /** Perkiraan tanggal barang habis; untuk AT_RISK_IF_LATE berlaku bila kiriman telat sehari. */
+  runs_out_on: string | null;
+  /** Berapa hari barangnya kurang dalam tujuh hari ini. */
+  short_days: number | null;
+  /** Perkiraan tanggal isi gudang mulai melebihi daya tampung; terpisah dari `risk`. */
+  overfull_from: string | null;
+  /** Banyaknya kiriman lain yang aman diajak bertukar. */
+  safe_partner_count: number | null;
 }
 
 /** `GET /orders/risks`: hitungan server, tanpa memanggil model. */
@@ -158,6 +166,7 @@ export interface BatchTask {
   reason_code: string | null;
   proposal_id: string | null;
   proposal_state: ProposalState | null;
+  proposal_revision: number | null;
   partner_order_id: string | null;
   partner_store_id: string | null;
   pending_store_ids: string[];
@@ -172,17 +181,14 @@ export interface BatchStatusPayload {
   created_at: string;
   active: boolean;
   model_mode: string | null;
+  /** Jawaban agen untuk pertanyaan atau obrolan; null bila hasilnya berupa tugas. */
+  reply: string | null;
+  /** Penjelasan singkat agen yang menyertai tugas. */
+  note: string | null;
   tools: ToolLogEntry[];
   plan: AnalysisPlan | null;
   orders: BatchOrderFlag[];
   tasks: BatchTask[];
-}
-
-export interface BatchListItem {
-  batch_id: string;
-  instruction: string;
-  status: AnalysisStatus;
-  created_at: string;
 }
 
 export type ProposalState =

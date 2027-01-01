@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AddOrderForms } from "@/components/AddOrderForms";
-import { CommandCard } from "@/components/CommandCard";
+import { AgentChat } from "@/components/AgentChat";
 import { GoogleAccounts } from "@/components/GoogleAccounts";
 import { ErrorNotice } from "@/components/Notice";
 import { OrderPanel, orderState } from "@/components/OrderPanel";
@@ -13,10 +13,11 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { StoreMark } from "@/components/StoreMark";
 import { WeekHead, WeekLane } from "@/components/WeekLane";
 import { apiMutate } from "@/lib/api-client";
+import { riskBadge } from "@/lib/batch";
 import { APP_CONFIG } from "@/lib/config";
-import { formatDateTime, formatStore } from "@/lib/format";
+import { formatDateTime, formatDayMonth, formatStore } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
-import { ORDER_STATUS_LABELS, RISK_TEXT } from "@/lib/labels";
+import { ORDER_STATUS_LABELS } from "@/lib/labels";
 import type {
   BatchOrderFlag,
   DistributorImpact,
@@ -109,6 +110,13 @@ function Queue() {
   }
   const rowAction = useAction(reloadAll);
 
+  const reloadProposals = proposals.reload;
+  const reloadRisks = risks.reload;
+  const afterAgent = useCallback(() => {
+    void reloadProposals();
+    void reloadRisks();
+  }, [reloadProposals, reloadRisks]);
+
   // Fokus pindah ke rincian saat dibuka dan kembali ke barisnya saat ditutup.
   useEffect(() => {
     if (selected) panelHeading.current?.focus();
@@ -132,8 +140,8 @@ function Queue() {
       ? impact.orders.find((row) => row.order_id === orderId)?.proposed_eta_date
       : undefined;
   };
-  const riskOf = (orderId: string): BatchOrderFlag["risk"] | undefined =>
-    risks.data?.items.find((flag) => flag.order_id === orderId)?.risk;
+  const flagOf = (orderId: string) => risks.data?.items.find((flag) => flag.order_id === orderId);
+  const riskOf = (orderId: string): BatchOrderFlag["risk"] | undefined => flagOf(orderId)?.risk;
 
   const turn = openItems.filter(({ state }) => state === "DRAFT" || state === "READY");
   const needsAction = items.filter((order) => {
@@ -182,7 +190,11 @@ function Queue() {
 
   return (
     <>
-      <CommandCard risks={risks.data?.items ?? null} />
+      <AgentChat
+        risks={risks.data?.items ?? null}
+        proposals={proposals.data?.items ?? []}
+        onSettled={afterAgent}
+      />
       <ErrorNotice error={risks.error} onRetry={() => void risks.reload()} />
       <Todo items={turn} />
       <GoogleAccounts
@@ -258,8 +270,9 @@ function Queue() {
               <ul>
                 {visible.map((order) => {
                   const state = orderState(order, openProposal(order.id));
-                  const risk = riskOf(order.id);
-                  const flag = risk && risk !== "SAFE" ? RISK_TEXT[risk] : null;
+                  const scanned = flagOf(order.id);
+                  const badge = scanned && riskBadge(scanned);
+                  const flag = badge && badge.tone !== "ok" ? badge : null;
                   // Yang ditonjolkan: usulan atau kunci lebih dulu, lalu risiko.
                   const main = state.key !== "open" ? state : (flag ?? { label: "Aman", tone: "ok" as const });
                   return (
@@ -288,8 +301,17 @@ function Queue() {
                         <WeekLane days={days} from={order.slot.eta_date} to={proposedDate(order.id)} />
                         <span className="lane-state">
                           <StatusBadge label={main.label} tone={main.tone} />
+                          {scanned?.runs_out_on && (
+                            <small className="lane-out">Habis {formatDayMonth(scanned.runs_out_on)}</small>
+                          )}
+                          {scanned?.overfull_from && (
+                            <small className="lane-out">
+                              {scanned.risk === "SAFE" && main !== state ? "Mulai" : "Gudang kepenuhan"}{" "}
+                              {formatDayMonth(scanned.overfull_from)}
+                            </small>
+                          )}
                           <small>
-                            {main === state && flag ? flag.label : `Batas ubah ${formatDateTime(order.slot.cutoff_at)}`}
+                            {main === state && flag && scanned?.risk !== "SAFE" ? flag.label : `Batas ubah ${formatDateTime(order.slot.cutoff_at)}`}
                           </small>
                         </span>
                       </button>

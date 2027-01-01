@@ -9,18 +9,14 @@ import { StoreMark } from "@/components/StoreMark";
 import { SwapLanes } from "@/components/SwapLanes";
 import { ToolTrail } from "@/components/ToolTrail";
 import { apiMutate, wakeAgent } from "@/lib/api-client";
+import { headline, riskBadge, stockoutText, taskBadge, WORKING } from "@/lib/batch";
 import { APP_CONFIG } from "@/lib/config";
-import { formatStore } from "@/lib/format";
+import { formatDayMonth, formatStore } from "@/lib/format";
 import { useAction, usePolling, useResource } from "@/lib/hooks";
 import {
-  ANALYSIS_STATUS_TEXT,
   describeLimits,
   notAllowedText,
-  PROPOSAL_STATE_TEXT,
   reasonText,
-  RISK_TEXT,
-  statusTone,
-  type Tone,
 } from "@/lib/labels";
 import type {
   BatchOrderFlag,
@@ -30,38 +26,6 @@ import type {
   ItemList,
   ProposalListItem,
 } from "@/lib/types";
-
-const WORKING = ["QUEUED", "RUNNING"];
-
-function headline(data: BatchStatusPayload): string {
-  if (WORKING.includes(data.status)) return "Agen sedang membaca perintah dan memeriksa semua toko.";
-  if (data.status === "CANCELLED") return "Perintah dihentikan.";
-  if (data.status === "CLOSED") {
-    if (data.reason_code === "NOT_A_COMMAND") return "Saya belum menangkap perintahnya, jadi tidak ada tugas yang dibuat.";
-    if (data.reason_code === "NO_ORDER_AT_RISK") return "Tidak ada toko yang terancam kehabisan, jadi tidak ada tugas.";
-    if (data.reason_code === "NO_MATCHING_ORDER") return "Tidak ada tugas untuk toko yang Anda sebut.";
-    return "Ada toko yang terancam, tetapi jadwalnya tidak bisa diubah. Alasannya ada di bawah.";
-  }
-  if (data.status !== "COMPLETED") return "Perintah belum berhasil dipecah menjadi tugas.";
-
-  const total = data.tasks.length;
-  if (data.active) {
-    const done = data.tasks.filter((task) => !WORKING.includes(task.status)).length;
-    return `Agen sedang mengerjakan tugas ${Math.min(done + 1, total)} dari ${total}.`;
-  }
-  const drafts = data.tasks.filter((task) => task.proposal_state === "DRAFT").length;
-  if (drafts > 0) return `${drafts} draf usulan menunggu tinjauan Anda, dari ${total} tugas.`;
-  if (data.tasks.some((task) => task.status === "WAITING_INPUT")) {
-    return "Agen menunggu stok terbaru dari toko untuk melanjutkan.";
-  }
-  return `${total} tugas selesai diperiksa. Rinciannya ada di bawah.`;
-}
-
-function taskBadge(task: BatchTask): { label: string; tone: Tone } {
-  if (task.proposal_state) return PROPOSAL_STATE_TEXT[task.proposal_state];
-  if (task.status === "QUEUED") return { label: "Menunggu giliran", tone: "wait" };
-  return { label: ANALYSIS_STATUS_TEXT[task.status].label, tone: statusTone(task.status) };
-}
 
 const STAGES = ["Memahami perintah", "Memeriksa stok", "Membagi tugas", "Mencari jadwal"];
 
@@ -134,7 +98,9 @@ function orderNote(flag: BatchOrderFlag, data: BatchStatusPayload): string {
   const task = data.tasks.find((item) => item.order_id === flag.order_id);
   if (task) return `Tugas nomor ${task.seq}.`;
   if (flag.blocker) return reasonText(flag.blocker);
-  if (flag.risk === "SAFE") return "Tidak perlu diubah.";
+  if (flag.risk === "SAFE") {
+    return flag.overfull_from ? "Stoknya cukup, jadi tidak dijadikan tugas." : "Tidak perlu diubah.";
+  }
   return WORKING.includes(data.status) ? "" : "Tidak dijadikan tugas pada perintah ini.";
 }
 
@@ -177,7 +143,6 @@ function Batch({ batchId }: { batchId: string }) {
   }
 
   const limits = data?.plan ? describeLimits(data.plan) : null;
-  // Sapaan atau obrolan: tidak ada tahap kerja yang perlu ditampilkan, hanya contoh perintah.
   const notCommand = data?.reason_code === "NOT_A_COMMAND";
   const notices = data?.plan?.not_allowed.filter((code) => !(notCommand && code === "UNSUPPORTED")) ?? [];
 
@@ -202,24 +167,19 @@ function Batch({ batchId }: { batchId: string }) {
           <div>
           <section className="card lead" aria-labelledby="judul-perintah">
             <h2 id="judul-perintah">
-              <small>Perintah Anda</small>“{data.instruction}”
+              <small>Pesan Anda</small>“{data.instruction}”
             </h2>
-            {!notCommand && <Progress data={data} />}
+            {!data.reply && <Progress data={data} />}
             <div role="status">
               <p>
                 <strong>{headline(data)}</strong> Jadwal belum berubah oleh perintah ini.
               </p>
               {data.reason_code &&
-                !["SUBTASKS_QUEUED", "NO_ORDER_AT_RISK", "NOT_A_COMMAND"].includes(data.reason_code) && (
+                !["SUBTASKS_QUEUED", "NO_ORDER_AT_RISK", "NOT_A_COMMAND", "ANSWERED"].includes(data.reason_code) && (
                   <p>Alasan: {reasonText(data.reason_code)}</p>
                 )}
-              {notCommand && (
-                <p>
-                  Tulis apa yang ingin diurus, misalnya “Amankan Toko A” atau “Amankan semua toko yang
-                  terancam kehabisan”.
-                </p>
-              )}
             </div>
+            {data.note && <p>{data.note}</p>}
             {limits && <p>{limits}</p>}
             {notices.map((code) => (
               <p key={code} className="notice">
@@ -255,12 +215,12 @@ function Batch({ batchId }: { batchId: string }) {
           {data.orders.length > 0 && (
             <section className="card" aria-labelledby="judul-periksa">
               <h2 id="judul-periksa">Hasil pemeriksaan toko</h2>
-              <p className="muted">Hanya tanda risiko. Angka stok toko tidak ditampilkan.</p>
+              <p className="muted">Semua tanggal adalah perkiraan. Jumlah stok toko tidak ditampilkan.</p>
               <table className="flags">
                 <thead>
                   <tr>
                     <th scope="col">Toko</th>
-                    <th scope="col">Risiko</th>
+                    <th scope="col">Keadaan</th>
                     <th scope="col">Keterangan</th>
                   </tr>
                 </thead>
@@ -268,13 +228,32 @@ function Batch({ batchId }: { batchId: string }) {
                   {data.orders.map((flag) => (
                     <tr key={flag.order_id}>
                       <th scope="row">
-                        <StoreMark storeId={flag.store_id} tone={RISK_TEXT[flag.risk].tone} />
+                        <StoreMark storeId={flag.store_id} tone={riskBadge(flag).tone} />
                         {formatStore(flag.store_id)} <span className="muted">{flag.order_id}</span>
                       </th>
                       <td>
-                        <StatusBadge {...RISK_TEXT[flag.risk]} />
+                        <StatusBadge {...riskBadge(flag)} />
                       </td>
-                      <td>{orderNote(flag, data)}</td>
+                      <td>
+                        {stockoutText(flag) && (
+                          <>
+                            <strong>{stockoutText(flag)}.</strong>{" "}
+                          </>
+                        )}
+                        {!flag.blocker && flag.runs_out_on && flag.safe_partner_count !== null && (
+                          <>
+                            {flag.safe_partner_count > 0
+                              ? `${flag.safe_partner_count} toko aman diajak bertukar. `
+                              : "Belum ada toko yang aman diajak bertukar. "}
+                          </>
+                        )}
+                        {flag.overfull_from && (
+                          <>
+                            <strong>Gudang kepenuhan mulai {formatDayMonth(flag.overfull_from)}.</strong>{" "}
+                          </>
+                        )}
+                        {orderNote(flag, data)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

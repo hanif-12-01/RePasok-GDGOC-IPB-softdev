@@ -571,17 +571,208 @@
   }
 
   .command h2 {
-    margin-bottom: 22px;
+    margin: 0;
     font-size: clamp(27px, 3.2vw, 42px);
     letter-spacing: -0.04em;
     line-height: 1.08;
     text-wrap: balance;
   }
 
-  .command form label {
-    display: block;
-    margin-bottom: 8px;
-    color: #c6dacd;
+  .chat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .command > *,
+  .chat > * {
+    min-width: 0;
+  }
+
+  .chat-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .chat :is(.notice, .command-examples) {
+    margin-bottom: 0;
+  }
+
+  .chat-log {
+    position: relative; /* acuan offsetTop gelembung */
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: min(62vh, 600px);
+    padding: clamp(12px, 1.6vw, 22px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 22px;
+    background: #e3ede2;
+    color: var(--ink);
+  }
+
+  .chat-log > * {
+    flex: none;
+  }
+
+  .bubble {
+    align-self: flex-start;
+    max-width: min(100%, 680px);
+    margin: 0;
+    padding: 14px 18px;
+    border-radius: 6px 20px 20px;
+    background: #fff;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+  }
+
+  .bubble.mine {
+    align-self: flex-end;
+    max-width: 85%;
+    border-radius: 20px 20px 6px;
+    background: var(--brand);
+    color: #fff;
+  }
+
+  .bubble > p {
+    margin-bottom: 10px;
+    white-space: pre-line; /* jawaban bertingkat: satu baris per pertanyaan */
+  }
+
+  .bubble > :last-child {
+    margin-bottom: 0;
+  }
+
+  .chat-log .bubble .chip {
+    border-color: #b9c9bd;
+    color: var(--ink);
+  }
+
+  .chat-log :focus-visible {
+    outline-color: var(--accent);
+  }
+
+  .chat-dots {
+    display: inline-block;
+    width: 1.4em;
+    margin-left: 6px;
+    background: radial-gradient(circle, var(--accent) 45%, transparent 50%) 0 0 / 33.3% 100%;
+    height: 0.36em;
+    animation: ketik 1.2s steps(4, jump-none) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-dots {
+      animation: none;
+    }
+  }
+
+  .chat-drafts,
+  .chat-notes,
+  .chat-steps ul {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chat-drafts {
+    display: grid;
+    gap: 10px;
+  }
+
+  .chat-draft {
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--soft);
+  }
+
+  .chat-draft-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .chat-draft-head strong {
+    flex: 1 1 180px;
+  }
+
+  .chat-draft dl {
+    display: grid;
+    gap: 2px;
+    margin: 12px 0 0;
+    font-size: 15px;
+  }
+
+  .chat-draft dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+
+  .chat-draft dt {
+    min-width: 62px;
+    font-weight: 650;
+  }
+
+  .chat-draft dd {
+    margin: 0;
+  }
+
+  .chat-draft s {
+    color: var(--muted);
+  }
+
+  .chat-draft .actions {
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .chat-draft .actions > span:first-child {
+    flex-basis: 100%;
+  }
+
+  .chat-draft :is(button, .button) {
+    min-height: 44px;
+  }
+
+  .chat-notes li + li {
+    margin-top: 6px;
+  }
+
+  .chat-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .chat-steps ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin: 0;
+  }
+
+  .chat-steps li::before {
+    content: "✓ ";
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .chat-steps a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
   }
 
   .command-box {
@@ -629,10 +820,11 @@
   }
 
   .command-examples {
+    position: relative; /* menahan teks .sr-only di dalam baris yang digeser */
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin: 12px 0 18px;
+    margin: 12px 0 0;
   }
 
   .command .chip {
@@ -650,10 +842,6 @@
     margin: 0;
     color: #c6dacd;
     font-size: 15px;
-  }
-
-  .threat {
-    align-self: center;
   }
 
   .threat p {
@@ -683,10 +871,33 @@
     list-style: none;
   }
 
-  .threat li {
+  .threat li button {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    padding: 14px;
+    border: 0;
+    border-radius: 18px;
+    background: rgba(242, 248, 241, 0.1);
+    color: inherit;
+    text-align: left;
+  }
+
+  .threat li button:hover {
+    background: rgba(242, 248, 241, 0.18);
+  }
+
+  .threat li strong {
+    font-size: 18px;
+  }
+
+  .threat-ask {
+    color: var(--lime);
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .threat small {
@@ -694,16 +905,51 @@
     color: #c6dacd;
   }
 
-  .threat a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+  .threat-full {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(242, 248, 241, 0.2);
+  }
+
+  .threat .threat-full p strong {
+    font-size: 21px;
+  }
+
+  .threat .threat-full ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .threat-full li {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(242, 248, 241, 0.1);
+    font-weight: 600;
+  }
+
+  .threat-full button {
+    padding: 0;
+    border: 0;
+    background: none;
   }
 
   @media (min-width: 960px) {
     .command {
-      grid-template-columns: minmax(0, 1fr) 270px;
-      gap: 72px;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 32px;
+    }
+
+    .threat {
+      padding: 26px 20px;
+      border-radius: 22px;
+      background: rgba(242, 248, 241, 0.07);
+    }
+
+    .threat > p,
+    .threat-full {
+      padding-inline: 6px;
     }
   }
 
@@ -889,6 +1135,11 @@
     margin-top: 4px;
   }
 
+  .lane-state .lane-out {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
   .lane-days {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1046,7 +1297,7 @@
       text-align: right;
     }
 
-    .lane-state small {
+    .lane-state small:not(.lane-out) {
       display: none;
     }
 
@@ -1764,8 +2015,49 @@
       border-radius: 26px;
     }
 
-    .command-box {
-      flex-direction: column;
+    .command {
+      gap: 20px;
+      padding: 20px 12px;
+    }
+
+    .chat-head,
+    .command-note,
+    .threat {
+      padding-inline: 6px;
+    }
+
+    .chat-log {
+      /* kotak tulis tetap terlihat di atas menu bawah */
+      max-height: max(240px, calc(100svh - 400px));
+      padding: 10px;
+    }
+
+    .bubble {
+      padding: 12px 14px;
+      font-size: 16px;
+    }
+
+    .chat-draft {
+      padding: 12px;
+    }
+
+    .command-box input {
+      padding: 0 10px;
+      font-size: 16px;
+    }
+
+    /* tiga contoh cukup satu baris yang digeser */
+    .command-examples {
+      flex-wrap: nowrap;
+      margin-inline: -12px;
+      padding: 4px 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .command-examples .chip {
+      flex: none;
+      min-height: 44px;
     }
 
     .threat p b {
@@ -1849,6 +2141,15 @@
 }
 
 /* Di luar .app: @keyframes tidak boleh bersarang. */
+@keyframes ketik {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
 @keyframes geser {
   from {
     transform: scaleX(0);

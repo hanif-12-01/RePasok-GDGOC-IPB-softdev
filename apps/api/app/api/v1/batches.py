@@ -9,10 +9,14 @@ diterapkan manusia satu per satu.
 
 from __future__ import annotations
 
+from datetime import timedelta
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.agent import constants as c
 from app.agent.coordinator import scan
 from app.agent.sql_store import SqlAgentStore
 from app.agent.tools import BATCH_TOOL_NAMES
@@ -38,6 +42,7 @@ from app.schemas.contracts import (
     BatchOrderFlag,
     BatchStatusResponse,
     BatchTask,
+    ConversationResponse,
     OrderRiskResponse,
     ToolEvent,
 )
@@ -81,10 +86,10 @@ def _latest_tasks(db: Session, batch_id: str, *, lock: bool = False) -> list[Age
 
 
 def _task(db: Session, job: AgentJob) -> BatchTask:
-    proposal_state = partner_order_id = partner_store_id = None
+    proposal_state = proposal_revision = partner_order_id = partner_store_id = None
     if job.proposal_id:
-        proposal_state, pair = db.execute(
-            select(Proposal.state, SimulationRun.pair_ids)
+        proposal_state, proposal_revision, pair = db.execute(
+            select(Proposal.state, Proposal.revision, SimulationRun.pair_ids)
             .join(SimulationRun, Proposal.run_id == SimulationRun.id)
             .where(Proposal.id == job.proposal_id)
         ).one()
@@ -113,9 +118,18 @@ def _task(db: Session, job: AgentJob) -> BatchTask:
         reason_code=job.result_code,
         proposal_id=job.proposal_id,
         proposal_state=proposal_state,
+        proposal_revision=proposal_revision,
         partner_order_id=partner_order_id,
         partner_store_id=partner_store_id,
         pending_store_ids=waiting,
+    )
+
+
+def _flag(entry: dict[str, Any]) -> BatchOrderFlag:
+    """Risiko dan perkiraan tanggal habis; jumlah stok tidak pernah keluar dari toko."""
+    partners = entry.get("safe_partner_ids")  # pindaian lama belum menyimpannya
+    return BatchOrderFlag.model_validate(
+        {**entry, "safe_partner_count": None if partners is None else len(partners)}
     )
 
 
@@ -133,6 +147,8 @@ def _status(db: Session, batch: AgentBatch) -> BatchStatusResponse:
         model_mode=next(
             (mode for step in reversed(batch.steps) if (mode := step.get("model_mode"))), None
         ),
+        reply=plan.get("reply"),
+        note=plan.get("note"),
         tools=[
             ToolEvent(
                 seq=step["seq"],
@@ -144,8 +160,7 @@ def _status(db: Session, batch: AgentBatch) -> BatchStatusResponse:
             if step["tool"] in BATCH_TOOL_NAMES
         ],
         plan=AnalysisPlan.model_validate(plan) if batch.plan else None,
-        # Hanya tanda risiko dan penghalang; angka stok tidak pernah keluar dari toko.
-        orders=[BatchOrderFlag.model_validate(entry) for entry in plan.get("scan", [])],
+        orders=[_flag(entry) for entry in plan.get("scan", [])],
         tasks=tasks,
     )
 
@@ -202,7 +217,7 @@ def _create(
 @router.get(
     "/orders/risks",
     response_model=OrderRiskResponse,
-    summary="Tanda risiko tiap pesanan aktif, tanpa angka stok",
+    summary="Risiko dan perkiraan tanggal habis tiap pesanan aktif, tanpa jumlah stok",
 )
 def list_order_risks(
     actor: SessionActor = Depends(distributor_read),
@@ -218,7 +233,7 @@ def list_order_risks(
     now = utc_now()
     entries = scan(store.load_batch(actor.distributor_id, now), frozenset(), now)
     return OrderRiskResponse(
-        items=[BatchOrderFlag.model_validate(entry) for entry in entries], checked_at=now
+        items=[_flag(entry) for entry in entries], checked_at=now
     )
 
 
@@ -269,6 +284,27 @@ def list_batches(
             for batch in batches
         ]
     )
+
+
+@router.get(
+    "/conversation",
+    response_model=ConversationResponse,
+    summary="Percakapan dengan agen yang masih diingatnya",
+)
+def get_conversation(
+    actor: SessionActor = Depends(distributor_read),
+    db: Session = Depends(get_api_session),
+):
+    batches = db.scalars(
+        select(AgentBatch)
+        .where(
+            AgentBatch.distributor_id == actor.distributor_id,
+            AgentBatch.created_at >= utc_now() - timedelta(hours=c.CHAT_MEMORY_HOURS),
+        )
+        .order_by(AgentBatch.created_at.desc(), AgentBatch.id)
+        .limit(c.CHAT_MEMORY_TURNS)
+    ).all()
+    return ConversationResponse(items=[_status(db, batch) for batch in reversed(batches)])
 
 
 @router.get(

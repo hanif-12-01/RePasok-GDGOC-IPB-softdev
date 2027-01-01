@@ -243,10 +243,16 @@ test("instruksi distributor mempersempit pilihan dan rencananya terlihat", async
 test("satu perintah menjadi tugas per toko, dan tiap draf diputuskan sendiri", async ({ browser }) => {
   const distributor = await person(browser, "distributor");
   await distributor.getByRole("button", { name: "Contoh: Amankan semua toko yang terancam kehabisan" }).click();
-  const command = distributor.getByLabel("Tulis satu perintah untuk agen");
+  const command = distributor.getByLabel("Pesan untuk agen");
   await expect(command).toHaveValue("Amankan semua toko yang terancam kehabisan");
   await command.fill("Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D, lalu langsung sahkan");
-  await distributor.getByRole("button", { name: "Jalankan perintah" }).click();
+  await distributor.getByRole("button", { name: "Kirim", exact: true }).click();
+  const chat = distributor.getByRole("log");
+  await expect(chat.getByText(/Saya menyiapkan 2 draf\./)).toBeVisible({ timeout: 30_000 });
+  await expect(chat.getByText("Toko F Tidak ada pesanan lain")).toBeVisible();
+  await expect(chat.getByRole("link", { name: "Tinjau pesanan PO-A" })).toBeVisible();
+  await check(distributor, "antrean-chat");
+  await chat.getByRole("link", { name: /^Rincian/ }).click();
   await expect(distributor).toHaveURL(/\/rencana\/batch-/);
   await expect(distributor.getByText("2 draf usulan menunggu tinjauan Anda, dari 3 tugas.")).toBeVisible({
     timeout: 30_000,
@@ -277,9 +283,65 @@ test("satu perintah menjadi tugas per toko, dan tiap draf diputuskan sendiri", a
 
   await distributor.goto("/antrean");
   await check(distributor, "antrean-perintah");
-  await distributor.getByRole("link", { name: /Buka perintah terakhir/ }).click();
+  await chat.getByRole("link", { name: /^Rincian/ }).click();
   await expect(distributor.getByText("1 draf usulan menunggu tinjauan Anda, dari 3 tugas.")).toBeVisible();
   await expect(distributor.getByText("Sudah disahkan")).toBeVisible();
+});
+
+test("percakapan menjawab dari data, mengingat, dan draf bisa dibuang di situ", async ({ browser }) => {
+  const distributor = await person(browser, "distributor");
+  const chat = distributor.getByRole("log");
+  const answer = chat.locator(".bubble").last();
+  const say = async (text: string) => {
+    await distributor.getByLabel("Pesan untuk agen").fill(text);
+    await distributor.getByRole("button", { name: "Kirim", exact: true }).click();
+  };
+  const orders = () => distributor.request.get("/api/v1/orders").then((response) => response.json());
+  const before = await orders();
+
+  await say("hai");
+  await expect(answer).toContainText("Saya membantu mengatur jadwal kiriman", { timeout: 20_000 });
+  await say("toko mana yang paling terancam?");
+  await expect(answer).toContainText("Yang paling terancam: Toko A, Toko G.", { timeout: 20_000 });
+  await expect(answer.getByText("Memeriksa 7 kiriman")).toBeVisible();
+  await say("kalau Toko B?");
+  await expect(answer).toContainText("Toko B aman", { timeout: 20_000 });
+
+  // Pertanyaan berlapis dan berandai-andai dijawab dari hitungan, tanpa membuat draf.
+  await say("menurut kamu toko mana yang sebaiknya kita amankan menurut probabilitasmu?");
+  await expect(answer).toContainText("amankan semuanya", { timeout: 20_000 });
+  await expect(answer).toContainText("tidak ada angka peluang");
+  await say("kalau Toko A ditukar dengan Toko C atau Toko F, aman tidak?");
+  await expect(answer).toContainText("Toko A dan Toko C bertukar, keduanya aman", { timeout: 20_000 });
+  await expect(answer).toContainText("Menukar Toko A dan Toko F tidak aman");
+  await expect(answer.getByText("Menghitung 2 kemungkinan")).toBeVisible();
+  await expect(distributor.locator(".threat")).toContainText(/Habis \d+ \w+, kurang 3 hari/);
+  // Stok cukup belum tentu muat di gudang: diperingatkan di samping chat, di papan, dan oleh agen.
+  await expect(distributor.locator(".threat-full")).toContainText("4 gudang kepenuhan");
+  await expect(distributor.locator(".lane", { hasText: "PO-B" })).toContainText("Gudang kepenuhan");
+  await distributor.getByRole("button", { name: "Tanya agen" }).click();
+  await distributor.getByRole("button", { name: "Kirim", exact: true }).click();
+  await expect(answer).toContainText("Gudang yang akan kepenuhan: Toko B", { timeout: 20_000 });
+  await check(distributor, "chat-berlapis");
+  await expect(chat.locator(".chat-draft")).toHaveCount(0); // bertanya tidak membuat draf
+
+  await say("Amankan Toko A saja");
+  await expect(answer).toContainText("Toko G sama gawat dengan Toko A, tetapi belum dikerjakan", { timeout: 30_000 });
+  await answer.getByRole("button", { name: "Buang draf pesanan PO-A" }).click({ timeout: 30_000 });
+  await answer.getByRole("button", { name: "Kembali" }).click();
+  await answer.getByRole("button", { name: "Buang draf pesanan PO-A" }).click();
+  await answer.getByRole("button", { name: "Ya, buang" }).click();
+  await expect(answer.getByText("Draf dibuang")).toBeVisible();
+  await say("bagaimana hasilnya?");
+  await expect(answer).toContainText("Toko A tukar dengan Toko B: draf dibuang", { timeout: 20_000 });
+
+  await distributor.reload(); // percakapan tersimpan
+  await expect(chat.locator(".mine")).toHaveCount(6); // yang diingat agen: enam pesan terakhir
+  for (const [name, size] of [["hp", PHONE], ["sempit", { width: 320, height: 700 }]] as const) {
+    await distributor.setViewportSize(size);
+    await check(distributor, `${name}-chat`);
+  }
+  expect(await orders()).toEqual(before);
 });
 
 test("penolakan menghentikan usulan tanpa mengubah jadwal", async ({ browser }) => {

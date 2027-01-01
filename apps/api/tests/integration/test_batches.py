@@ -5,6 +5,8 @@ API memakai role `repasok_api` dan pekerja memakai role `repasok_worker`, sepert
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -94,8 +96,16 @@ def test_one_command_becomes_drafts_that_still_need_people(world, distributor, s
     assert flags["PO-A"] == ("AT_RISK", None)
     assert flags["PO-F"] == ("AT_RISK_IF_LATE", None)
     assert flags["PO-D"] == ("SAFE", "EXCLUDED_BY_INSTRUCTION")
-    # Tanda saja: tidak ada angka stok di jawaban untuk distributor.
-    assert set(body["orders"][0]) == {"order_id", "store_id", "risk", "blocker"}
+    # Perkiraan tanggal habis boleh dilihat distributor; jumlah stok tidak.
+    first = body["orders"][0]
+    assert set(first) == {
+        "order_id", "store_id", "risk", "blocker", "runs_out_on", "short_days", "overfull_from", "safe_partner_count",
+    }
+    # A: 12 dus, butuh 4 per hari, tiba hari ke-6 -> kurang hari ke-4 sampai ke-6; D dikecualikan.
+    order = next(o for o in distributor.get("/orders").json()["items"] if o["id"] == "PO-A")
+    eta = date.fromisoformat(order["slot"]["eta_date"])
+    assert first["runs_out_on"] == (eta - timedelta(days=2)).isoformat()
+    assert (first["short_days"], first["safe_partner_count"]) == (3, 2)
     assert _slots(world) == before
 
     task = distributor.get(f"/analyses/{body['tasks'][0]['job_id']}").json()
@@ -216,6 +226,7 @@ def test_a_greeting_is_answered_without_tasks(world, distributor, store):  # noq
     assert (body["status"], body["reason_code"], body["active"]) == ("CLOSED", "NOT_A_COMMAND", False)
     assert [t["tool"] for t in body["tools"]] == ["plan_task"]
     assert body["tasks"] == [] and body["orders"] == []
+    assert body["reply"].startswith("Halo!")
     with Session(world) as db:
         assert db.scalar(select(func.count()).select_from(AgentJob)) == 0
 
@@ -236,3 +247,49 @@ def test_discarding_drafts_frees_the_store_for_the_next_command(world, distribut
         ("PO-A", "PO-B", "DRAFT"),
         ("PO-G", "PO-C", "DRAFT"),
     ]
+
+
+def test_a_question_is_answered_from_the_scan_without_tasks(world, distributor, store):  # noqa: F811
+    batch_id = _start(distributor, "kenapa Toko A terancam?")
+    _drain(store)
+
+    body = _batch(distributor, batch_id)
+    assert (body["status"], body["reason_code"], body["active"]) == ("COMPLETED", "ANSWERED", False)
+    assert [t["tool"] for t in body["tools"]] == ["plan_task", "scan_orders", "answer_user"]
+    assert body["reply"].startswith("Toko A terancam") and body["tasks"] == []
+    with Session(world) as db:
+        assert db.scalar(select(func.count()).select_from(AgentJob)) == 0
+
+
+def test_the_conversation_is_kept_and_follows_the_drafts(world, login, distributor, store):  # noqa: F811
+    first = _start(distributor, "amankan Toko A")
+    _drain(store)
+    task = _batch(distributor, first)["tasks"][0]
+    assert (task["proposal_state"], task["proposal_revision"]) == ("DRAFT", 1)
+
+    def ask() -> str:
+        batch_id = _start(distributor, "bagaimana hasilnya?")
+        _drain(store)
+        return _batch(distributor, batch_id)["reply"]
+
+    assert "Toko A tukar dengan Toko B: draf menunggu ditinjau" in ask()
+    discarded = distributor.post(f"/proposals/{task['proposal_id']}/discard", {"revision": 1})
+    assert discarded.status_code == 200, discarded.text
+
+    turns = distributor.get("/conversation").json()["items"]
+    assert [t["instruction"] for t in turns] == ["amankan Toko A", "bagaimana hasilnya?"]
+    assert turns[0]["tasks"][0]["proposal_state"] == "DISCARDED" and turns[0]["reply"] is None
+    assert login("distributor_lain").get("/conversation").json()["items"] == []
+    assert login("toko_a").get("/conversation").status_code == 403
+
+
+def test_the_conversation_forgets_old_turns(world, distributor, store):  # noqa: F811
+    old = _start(distributor, "amankan Toko A")
+    _drain(store)
+    with Session(world) as db, db.begin():
+        db.get(AgentBatch, old).created_at = _now() - timedelta(hours=25)
+
+    assert distributor.get("/conversation").json()["items"] == []
+    batch_id = _start(distributor, "bagaimana hasilnya?")
+    _drain(store)
+    assert "Toko B" not in _batch(distributor, batch_id)["reply"]

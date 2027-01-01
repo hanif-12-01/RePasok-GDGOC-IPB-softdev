@@ -10,7 +10,13 @@ MAX_ACTIVE_SECONDS = 60  # Tidak termasuk waktu tunggu manusia (WAITING_INPUT).
 
 # Satu perintah untuk banyak pesanan: tiga tugas muat dalam satu permintaan `/agent/run`.
 MAX_BATCH_TASKS = 3
-MAX_BATCH_TOOL_CALLS = 6
+MAX_BATCH_TOOL_CALLS = 10
+# Hitungan "bagaimana kalau" untuk satu pertanyaan; sesudahnya agen harus menjawab.
+MAX_CHAT_CHECKS = 4
+
+# Percakapan yang diingat agen; layar menampilkan percakapan yang sama.
+CHAT_MEMORY_TURNS = 6
+CHAT_MEMORY_HOURS = 24
 
 # Batas sewa dan pemulihan antrean PostgreSQL
 WORKER_LEASE_SECONDS = 90

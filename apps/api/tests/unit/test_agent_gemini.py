@@ -17,7 +17,7 @@ if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
 
 try:
-    from google.genai import types
+    from google.genai import errors, types
 
     from app.agent.gemini_client import GeminiManualAdapter
 except ImportError:  # pragma: no cover - lingkungan tanpa google-genai
@@ -50,7 +50,14 @@ class FakeGenaiClient:
 
     def generate_content(self, **kwargs):
         self.requests.append(kwargs)
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def _api_error(code):
+    return errors.ServerError(code, {"error": {"status": "UNAVAILABLE", "message": "mock"}})
 
 
 @unittest.skipIf(types is None, "google-genai tidak terpasang")
@@ -64,7 +71,9 @@ class GeminiAdapterMockTest(unittest.TestCase):
         self.assertEqual(adapter.mode, "MOCK")
 
         conversation = adapter.new_conversation("Cari jadwal aman untuk PO-A.")
-        (call,) = conversation.next_calls(("read_case",), 42.0)
+        # Jam dibekukan: batas waktu permintaan harus persis sama dengan sisa anggaran.
+        with mock.patch("app.agent.gemini_client.time.monotonic", return_value=100.0):
+            (call,) = conversation.next_calls(("read_case",), 42.0)
         self.assertEqual(
             (call.name, call.args, call.call_id), ("read_case", {"order_ref": "PO-A"}, "call-1")
         )
@@ -97,10 +106,41 @@ class GeminiAdapterMockTest(unittest.TestCase):
 
         config = client.requests[0]["config"]
         self.assertEqual(config.system_instruction, "koordinator")
+        self.assertEqual(config.thinking_config.thinking_level, types.ThinkingLevel.LOW)
         declared = {d.name: d.parameters_json_schema for d in config.tools[0].function_declarations}
         self.assertEqual(set(declared), set(BATCH_TOOL_NAMES))
         self.assertIsNone(declared["scan_orders"])
         self.assertEqual(declared["queue_subtasks"]["required"], ["order_refs"])
+
+    def _ask(self, client, seconds: float):
+        adapter = GeminiManualAdapter(client=client, model_name="mock-model")
+        with mock.patch("app.agent.gemini_client.time.sleep") as sleep:
+            try:
+                return adapter.new_conversation("x").next_calls(("read_case",), seconds), sleep
+            finally:
+                self.waits = [call.args[0] for call in sleep.call_args_list]
+
+    def test_a_busy_model_is_asked_again_with_the_same_history(self) -> None:
+        client = FakeGenaiClient(_api_error(503), _response(("call-1", "read_case", {})))
+        (call,), _ = self._ask(client, 42.0)
+        self.assertEqual(call.name, "read_case")
+        self.assertEqual(self.waits, [1.0])
+        first, second = (request["contents"] for request in client.requests)
+        self.assertEqual(first, second)
+        self.assertLessEqual(client.requests[1]["config"].http_options.timeout, 42000)
+
+    def test_a_model_that_stays_busy_fails_after_three_tries(self) -> None:
+        client = FakeGenaiClient(_api_error(503), _api_error(502), _api_error(503))
+        with self.assertRaises(errors.ServerError):
+            self._ask(client, 42.0)
+        self.assertEqual((len(client.requests), self.waits), (3, [1.0, 3.0]))
+
+    def test_no_second_try_for_other_errors_or_when_time_is_nearly_gone(self) -> None:
+        for code, seconds in ((429, 42.0), (504, 42.0), (503, 10.5)):
+            client = FakeGenaiClient(_api_error(code))
+            with self.assertRaises(errors.APIError):
+                self._ask(client, seconds)
+            self.assertEqual((len(client.requests), self.waits), (1, []), code)
 
     def test_without_api_key_no_live_client_is_built(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=False):

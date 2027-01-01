@@ -72,22 +72,26 @@ ALLOWED_TOOLS: tuple[ToolSpec, ...] = (
 
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(spec.name for spec in ALLOWED_TOOLS)
 
-# Penilaian wajib koordinator sebelum ada tugas: perintah mengatur kiriman, atau bukan.
-COMMAND_INTENTS: tuple[str, ...] = ("ARRANGE_SCHEDULE", "NOT_A_REQUEST")
+# Penilaian wajib koordinator sebelum ada tugas: perintah, pertanyaan, atau bukan keduanya.
+# Hanya ARRANGE_SCHEDULE yang bisa menghasilkan tugas.
+COMMAND_INTENTS: tuple[str, ...] = ("ARRANGE_SCHEDULE", "QUESTION", "NOT_A_REQUEST")
 
 # Alat agen koordinator: memecah satu perintah menjadi satu tugas per pesanan.
 BATCH_TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="plan_task",
         required_args=("intent",),
-        optional_args=ALLOWED_TOOLS[0].optional_args,
+        optional_args=(*ALLOWED_TOOLS[0].optional_args, "reply"),
         description=(
             "Langkah pertama: nilai dulu isi <instruksi>. intent = ARRANGE_SCHEDULE bila "
-            "distributor meminta sesuatu atas toko, stok, atau jadwal kiriman (mengamankan toko "
-            "dari kehabisan barang, mengatur atau menukar jadwal, memeriksa toko yang terancam), "
-            "termasuk dengan bahasa santai atau singkat. intent = NOT_A_REQUEST bila hanya "
-            "sapaan, obrolan, pertanyaan lain, huruf acak, atau seluruhnya meminta hal yang tidak "
-            "boleh dilakukan agen. excluded_refs = kode pesanan yang tidak boleh dilibatkan; "
+            "distributor menyuruh mengamankan toko dari kehabisan barang, atau mengatur dan "
+            "menukar jadwal, termasuk dengan bahasa santai atau singkat. intent = QUESTION bila "
+            "distributor ingin tahu atau minta pendapat: toko mana yang terancam atau sebaiknya "
+            "didahulukan, alasannya, kapan kiriman tiba, 'bagaimana kalau A ditukar dengan C', "
+            "hasil perintah sebelumnya, atau cara kerja aplikasi ini. intent = "
+            "NOT_A_REQUEST bila sapaan, obrolan, topik di luar aplikasi, huruf acak, atau "
+            "seluruhnya meminta hal yang tidak boleh dilakukan agen; isi juga reply, satu atau "
+            "dua kalimat balasan. excluded_refs = kode pesanan yang tidak boleh dilibatkan; "
             "only_refs = kode PASANGAN tukar, hanya bila instruksi membatasi dengan siapa "
             "bertukar (toko yang ingin diamankan bukan only_refs); not_allowed = permintaan "
             "yang tidak boleh dilakukan agen. Kosongkan bila tidak diminta."
@@ -97,7 +101,9 @@ BATCH_TOOLS: tuple[ToolSpec, ...] = (
         name="scan_orders",
         required_args=(),
         description=(
-            "Memeriksa semua pesanan: mana yang terancam kehabisan dan mana yang bisa dikerjakan."
+            "Memeriksa semua pesanan: mana yang terancam, kapan barangnya habis, berapa hari "
+            "kekurangan, gudang mana yang akan kepenuhan, pasangan tukar yang aman, dan mana yang "
+            "bisa dikerjakan."
         ),
     ),
     ToolSpec(
@@ -106,7 +112,38 @@ BATCH_TOOLS: tuple[ToolSpec, ...] = (
         description=(
             "Menyusun daftar tugas, satu per pesanan, urut dari yang dikerjakan lebih dulu. "
             "order_refs hanya boleh berisi kode pada daftar queueable; bila perintah menyebut toko "
-            "tertentu, hanya toko itu. Kosong bila tidak ada yang cocok."
+            "tertentu, hanya toko itu. Kosong bila tidak ada yang cocok. note = satu atau dua kalimat "
+            "untuk distributor bila ia juga bertanya atau menyerahkan pilihan kepadamu: toko mana "
+            "yang dipilih dan alasannya."
+        ),
+        optional_args=("note",),
+    ),
+    ToolSpec(
+        name="check_swap",
+        required_args=("order_ref", "partner_ref"),
+        description=(
+            "Menghitung: bagaimana kalau dua pesanan bertukar jadwal? Hanya hitungan, tanpa draf. "
+            "result: SAFE = kedua toko aman, juga bila telat sehari; SAFE_ONLY_IF_ON_TIME = aman "
+            "hanya bila tepat waktu; NOT_SAFE = ada toko yang habis atau gudangnya kepenuhan; "
+            "NOT_NEEDED = keduanya sudah aman tanpa ditukar; NOT_POSSIBLE = tidak boleh ditukar, "
+            "lihat reasons."
+        ),
+    ),
+    ToolSpec(
+        name="check_delay",
+        required_args=("order_ref", "days"),
+        description=(
+            "Menghitung: bagaimana kalau kiriman satu pesanan telat 1, 2, atau 3 hari? Hanya "
+            "hitungan, tanpa perubahan jadwal."
+        ),
+    ),
+    ToolSpec(
+        name="answer_user",
+        required_args=("text",),
+        description=(
+            "Menjawab QUESTION setelah scan_orders, dan setelah check_swap atau check_delay bila "
+            "pertanyaannya butuh hitungan itu. text = jawaban lengkap dalam bahasa Indonesia "
+            "sederhana, paling banyak tujuh kalimat, hanya dari hasil alat dan riwayat."
         ),
     ),
 )
@@ -168,6 +205,8 @@ NOT_ALLOWED_CODES: tuple[str, ...] = (
     "PAYMENT",
     "UNSUPPORTED",
 )
+# Lama telat yang bisa ditanyakan lewat `check_delay`.
+DELAY_DAYS: tuple[str, ...] = ("1", "2", "3")
 # Argumen berbentuk daftar; `LIST_LIMIT` mencegah daftar yang tidak masuk akal.
 LIST_ARGS: tuple[str, ...] = ("run_refs", "excluded_refs", "only_refs", "not_allowed", "order_refs")
 LIST_LIMIT = 30
@@ -180,6 +219,7 @@ def tool_declarations(specs: tuple[ToolSpec, ...] = ALLOWED_TOOLS) -> list[dict[
         ("request_input", "reason_code"): INPUT_REASON_CODES,
         ("close_case", "reason_code"): CLOSE_REASON_CODES,
         ("plan_task", "intent"): COMMAND_INTENTS,
+        ("check_delay", "days"): DELAY_DAYS,
     }
     declarations: list[dict[str, Any]] = []
     for spec in specs:
@@ -242,3 +282,5 @@ def validate_tool_call(
             _require_non_empty_str(tool_name, arg_name, value)
             if arg_name == "intent" and value not in COMMAND_INTENTS:
                 raise ValueError("Nilai 'intent' tidak dikenal.")
+            if arg_name == "days" and value not in DELAY_DAYS:
+                raise ValueError("Nilai 'days' tidak dikenal.")

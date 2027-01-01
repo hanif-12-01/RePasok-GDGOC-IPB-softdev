@@ -12,6 +12,7 @@ const dateOnly = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
   timeZone: "UTC",
 });
+const dayMonth = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
 const rupiah = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -28,6 +29,12 @@ export function formatDateTime(value: string): string {
 export function formatDate(value: string): string {
   const parsed = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(parsed.getTime()) ? value : dateOnly.format(parsed);
+}
+
+/** Tanggal kalender tanpa hari dan tahun, mis. "26 Des". */
+export function formatDayMonth(value: string): string {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? value : dayMonth.format(parsed);
 }
 
 export function formatRupiah(value: number): string {

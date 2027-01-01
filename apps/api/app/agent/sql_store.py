@@ -39,6 +39,8 @@ from app.agent.ports import (
     JobRecord,
     LeaseLost,
     OrderBundle,
+    PastTask,
+    PastTurn,
     SimulationRunRecord,
     StaleData,
 )
@@ -294,7 +296,12 @@ class SqlAgentStore:
             ),
             timezone_name=self.timezone_name,
             orders=bundles,
-            rejected_partner_order_ids=self._rejected_partners(db, anchor.id, bundles),
+            rejected_partner_order_ids=frozenset(
+                order_id
+                for pair in self._rejected_pairs(db, bundles)
+                if anchor.id in pair
+                for order_id in pair - {anchor.id}
+            ),
         )
 
     @staticmethod
@@ -320,9 +327,9 @@ class SqlAgentStore:
         }
 
     @staticmethod
-    def _rejected_partners(
-        db: Session, anchor_id: str, bundles: Sequence[OrderBundle]
-    ) -> frozenset[str]:
+    def _rejected_pairs(
+        db: Session, bundles: Sequence[OrderBundle]
+    ) -> frozenset[frozenset[str]]:
         """Pasangan yang ditolak untuk jadwal yang masih sama (revisi pesanan & slot)."""
         current = {b.order.order_id: (b.order.revision, b.slot.revision) for b in bundles}
         rows = db.execute(
@@ -330,18 +337,16 @@ class SqlAgentStore:
             .join(m.Proposal, m.Proposal.run_id == m.SimulationRun.id)
             .where(m.Proposal.state == "REJECTED")
         ).all()
-        rejected: set[str] = set()
+        rejected: set[frozenset[str]] = set()
         for pair_ids, slot_versions in rows:
             order_ids = pair_ids.get("order_ids", [])
-            if anchor_id not in order_ids:
-                continue
             revisions = pair_ids.get("order_revisions", {})
             unchanged = all(
                 current.get(o) == (revisions.get(o), slot_versions.get(o)) for o in order_ids
             )
             # Baris tanpa catatan revisi dianggap masih berlaku (hormati penolakan).
             if unchanged or not revisions:
-                rejected.update(o for o in order_ids if o != anchor_id)
+                rejected.add(frozenset(order_ids))
         return frozenset(rejected)
 
     def list_events(self, job_id: str) -> Sequence[EventRecord]:
@@ -583,14 +588,56 @@ class SqlAgentStore:
                 )
             }
             held = _held_orders(db, now_utc)
+            bundles = tuple(
+                _bundle(order, slot, snapshots.get((order.store_id, order.sku)), held)
+                for order, slot in rows
+            )
             return BatchData(
                 timezone_name=self.timezone_name,
-                orders=tuple(
-                    _bundle(order, slot, snapshots.get((order.store_id, order.sku)), held)
-                    for order, slot in rows
-                ),
+                orders=bundles,
+                rejected_pairs=self._rejected_pairs(db, bundles),
                 open_proposal_order_ids=frozenset(_open_proposal_orders(db, now_utc)),
             )
+
+    def recent_turns(self, batch: BatchRecord, limit: int, since: datetime) -> list[PastTurn]:
+        with self._session() as db:
+            rows = list(
+                db.scalars(
+                    select(m.AgentBatch)
+                    .where(
+                        m.AgentBatch.distributor_id == batch.distributor_id,
+                        m.AgentBatch.id != batch.batch_id,
+                        m.AgentBatch.created_at.between(since, batch.created_at),
+                    )
+                    .order_by(m.AgentBatch.created_at.desc(), m.AgentBatch.id)
+                    .limit(limit)
+                )
+            )
+            jobs = db.execute(
+                select(m.AgentJob, m.Proposal.state, m.SimulationRun.pair_ids)
+                .outerjoin(m.Proposal, m.AgentJob.proposal_id == m.Proposal.id)
+                .outerjoin(m.SimulationRun, m.Proposal.run_id == m.SimulationRun.id)
+                .where(m.AgentJob.batch_id.in_([row.id for row in rows]))
+                .order_by(m.AgentJob.batch_seq, m.AgentJob.created_at, m.AgentJob.id)
+            ).all()
+            # Tugas pengganti (stok berubah) menggantikan tugas lama pada urutan yang sama.
+            tasks: dict[tuple[str, int], PastTask] = {}
+            for job, state, pair in jobs:
+                partner = next(
+                    (o for o in (pair or {}).get("order_ids", []) if o != job.order_id), None
+                )
+                tasks[(job.batch_id, job.batch_seq)] = PastTask(
+                    job.order_id, job.status, job.result_code, state, partner
+                )
+            return [
+                PastTurn(
+                    instruction=row.instruction,
+                    result_code=row.result_code,
+                    reply=(row.plan or {}).get("reply"),
+                    tasks=tuple(task for key, task in tasks.items() if key[0] == row.id),
+                )
+                for row in reversed(rows)
+            ]
 
     @staticmethod
     def _lock_batch(db: Session, lease: BatchLease, *, running: bool) -> m.AgentBatch:

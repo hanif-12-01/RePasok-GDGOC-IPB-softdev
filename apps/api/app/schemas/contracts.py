@@ -280,13 +280,20 @@ class BatchCreateResponse(BaseModel):
 
 
 class BatchOrderFlag(BaseModel):
-    """Hasil pindaian satu pesanan: tanda saja, tanpa angka stok."""
+    """Hasil pindaian satu pesanan, tanpa jumlah stok."""
 
     order_id: str
     store_id: str
     # AT_RISK, AT_RISK_IF_LATE, SAFE, DATA_UNUSABLE, atau UNCHECKED.
     risk: str
     blocker: str | None = None
+    # Perkiraan; untuk AT_RISK_IF_LATE berlaku bila kiriman telat sehari. Kosong bila aman.
+    runs_out_on: date | None = None
+    short_days: int | None = None
+    # Perkiraan tanggal isi gudang mulai melebihi daya tampung; kosong bila cukup.
+    overfull_from: date | None = None
+    # Banyaknya kiriman lain yang aman ditukar dengan pesanan ini.
+    safe_partner_count: int | None = None
 
 
 class OrderRiskResponse(BaseModel):
@@ -303,6 +310,7 @@ class BatchTask(BaseModel):
     reason_code: str | None = None
     proposal_id: str | None = None
     proposal_state: str | None = None
+    proposal_revision: int | None = None
     partner_order_id: str | None = None
     partner_store_id: str | None = None
     pending_store_ids: list[str] = Field(default_factory=list)
@@ -318,6 +326,10 @@ class BatchStatusResponse(BaseModel):
     # Benar selama agen masih akan bekerja (layar perlu terus memperbarui).
     active: bool
     model_mode: str | None = None
+    # Jawaban agen untuk pertanyaan atau obrolan; null bila hasilnya berupa tugas.
+    reply: str | None = None
+    # Penjelasan singkat agen yang menyertai tugas, mis. alasan memilih toko.
+    note: str | None = None
     tools: list[ToolEvent] = Field(default_factory=list)
     plan: AnalysisPlan | None = None
     orders: list[BatchOrderFlag] = Field(default_factory=list)
@@ -333,6 +345,12 @@ class BatchListItem(BaseModel):
 
 class BatchListResponse(BaseModel):
     items: list[BatchListItem]
+
+
+class ConversationResponse(BaseModel):
+    """Percakapan yang masih diingat agen, dari yang terlama."""
+
+    items: list[BatchStatusResponse]
 
 
 # --- Usulan ---

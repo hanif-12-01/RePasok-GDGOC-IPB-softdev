@@ -13,21 +13,32 @@ Uji nyata 25 Des 2026: `gemini-3.5-flash-lite` selesai dalam anggaran 60 detik;
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Sequence
 from typing import Any
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from app.agent.ports import ModelToolCall
 from app.agent.prompts import SYSTEM_INSTRUCTION_DRAFT
 from app.agent.tools import ALLOWED_TOOLS, tool_declarations
 from app.config import get_settings
 
+logger = logging.getLogger(__name__)
+
 # Asumsi: API menolak tenggat yang terlalu pendek; executor tetap menegakkan 60 detik.
 MIN_REQUEST_TIMEOUT_SECONDS = 10.0
+# Gemini kadang menjawab "sibuk" sesaat. Dicoba lagi dua kali, hanya selama sisa waktu tugas
+# masih cukup untuk satu permintaan. Kuota (429) dan tenggat (504) tidak diulang.
+TRANSIENT_HTTP_CODES = frozenset({500, 502, 503})
+RETRY_DELAYS_SECONDS = (1.0, 3.0)
 # Tiap giliran hanya memilih satu alat dari daftar yang diizinkan; aturan ditegakkan server.
 THINKING_LEVEL = types.ThinkingLevel.LOW
+# Kecuali saat menyusun jawaban percakapan: membandingkan toko dan memilih hitungan yang
+# dibutuhkan. Belum diuji dengan Gemini sungguhan; lebih lambat daripada LOW.
+ANSWER_THINKING_LEVEL = types.ThinkingLevel.MEDIUM
 
 
 class GeminiConversation:
@@ -70,18 +81,18 @@ class GeminiConversation:
                 )
             ),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-            thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVEL),
+            thinking_config=types.ThinkingConfig(
+                thinking_level=(
+                    ANSWER_THINKING_LEVEL if "answer_user" in allowed_tools else THINKING_LEVEL
+                )
+            ),
             http_options=types.HttpOptions(timeout=timeout_ms),
         )
 
     def next_calls(
         self, allowed_tools: Sequence[str], timeout_seconds: float
     ) -> list[ModelToolCall]:
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=list(self._contents),
-            config=self._config(allowed_tools, timeout_seconds),
-        )
+        response = self._generate(allowed_tools, timeout_seconds)
         calls = response.function_calls or []
         if calls:
             # Konten model dikembalikan utuh agar thought_signature tidak hilang.
@@ -90,6 +101,26 @@ class GeminiConversation:
             ModelToolCall(name=call.name or "", args=dict(call.args or {}), call_id=call.id)
             for call in calls
         ]
+
+    def _generate(self, allowed_tools: Sequence[str], timeout_seconds: float) -> Any:
+        """Satu giliran model. Riwayat baru ditambah setelah berhasil, jadi aman diulang."""
+        deadline = time.monotonic() + timeout_seconds
+        delays = list(RETRY_DELAYS_SECONDS)
+        while True:
+            try:
+                return self._client.models.generate_content(
+                    model=self._model,
+                    contents=list(self._contents),
+                    config=self._config(allowed_tools, deadline - time.monotonic()),
+                )
+            except errors.APIError as exc:
+                if exc.code not in TRANSIENT_HTTP_CODES or not delays:
+                    raise
+                delay = delays.pop(0)
+                if deadline - time.monotonic() - delay < MIN_REQUEST_TIMEOUT_SECONDS:
+                    raise
+                logger.warning("Gemini sibuk (%s); mencoba lagi.", exc.code)
+                time.sleep(delay)
 
     def add_results(self, results: Sequence[tuple[ModelToolCall, dict[str, Any]]]) -> None:
         parts = [

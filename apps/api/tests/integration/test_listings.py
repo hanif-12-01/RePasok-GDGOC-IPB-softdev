@@ -57,7 +57,14 @@ def test_order_risks_show_flags_only(login):
         "PO-F": "AT_RISK_IF_LATE",
         "PO-G": "AT_RISK",
     }
-    # Angka stok tidak pernah sampai ke distributor.
-    assert all(set(i) == {"order_id", "store_id", "risk", "blocker"} for i in body["items"])
+    # Perkiraan tanggal habis boleh dilihat distributor; jumlah stok tidak.
+    assert all(
+        set(i)
+        == {"order_id", "store_id", "risk", "blocker", "runs_out_on", "short_days", "overfull_from", "safe_partner_count"}
+        for i in body["items"]
+    )
+    assert {i["order_id"] for i in body["items"] if i["runs_out_on"]} == {"PO-A", "PO-F", "PO-G"}
+    full = {i["order_id"] for i in body["items"] if i["overfull_from"]}
+    assert full == {"PO-B", "PO-C", "PO-D", "PO-E"}
     assert other.get("/orders/risks").json()["items"] == []
     assert login("toko_a").get("/orders/risks").status_code == 403
