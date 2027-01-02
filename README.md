@@ -14,17 +14,17 @@ Situs: <https://repasok-web.vercel.app>
 
 ![Halaman depan RePasok di laptop dan ponsel: kepulauan 3D berisi gudang distributor dan toko](docs/mockup/halaman-depan.webp)
 
-**Jadwal kiriman dan agen.** Distributor melihat kiriman tujuh hari, risiko tiap toko, dan meminta bantuan agen lewat percakapan.
+**Jadwal kiriman dan agen.** Distributor melihat kiriman, usulan, dan risiko tiap toko pada kalender, lalu meminta bantuan agen lewat percakapan.
 
-![Papan jadwal kiriman di laptop dan percakapan dengan agen di ponsel](docs/mockup/jadwal-dan-agen.webp)
+![Kalender kiriman di laptop dan percakapan dengan agen di ponsel](docs/mockup/jadwal-dan-agen.webp)
 
 **Persetujuan.** Jadwal tidak berubah sebelum kedua toko setuju dan distributor mengesahkan.
 
-![Distributor meninjau usulan, dan toko menjawab usulan di ponsel](docs/mockup/persetujuan.webp)
+![Distributor meninjau usulan di laptop; Toko A dan Toko B menjawab di ponsel masing-masing](docs/mockup/persetujuan.webp)
 
-**Riwayat keputusan.** Setiap langkah tercatat, lengkap dengan pelakunya.
+**Pengesahan dan riwayat.** Distributor mengesahkan, atau membatalkan usulan selama belum disahkan. Setiap langkah tercatat, lengkap dengan pelakunya.
 
-![Riwayat keputusan di laptop dan ponsel](docs/mockup/riwayat.webp)
+![Halaman pengesahan dengan tombol Sahkan pertukaran dan Batalkan usulan, serta riwayat keputusan di ponsel](docs/mockup/riwayat.webp)
 
 Layar aplikasi memakai data contoh, dan jawaban agen pada gambar berasal dari model tiruan, bukan Gemini.
 
@@ -43,14 +43,14 @@ Analisis yang tidak lengkap tidak pernah dilaporkan sebagai "tidak ada alternati
 ## Alur Penggunaan
 
 1. **Toko** mencatat stok, kapasitas, dan kebutuhan harian. **Distributor** mencatat pesanan dan jadwal kirim.
-2. **Distributor** memulai analisis untuk pesanan yang berisiko.
+2. **Distributor** melihat risiko di kalender, lalu menulis perintah ke agen atau memulai analisis satu pesanan.
 3. **Agen** menyelidiki. Bila data kurang atau basi, agen bertanya dan menunggu input; bila ada pasangan yang lolos, agen menyimpan draf.
 4. **Distributor** meninjau dan menerbitkan usulan. Kedua pesanan ditahan.
 5. **Kedua toko** menyetujui atau menolak, masing-masing untuk tokonya sendiri.
-6. **Distributor** mengesahkan. Server menghitung ulang dari data terbaru, lalu menukar dua jadwal sekaligus.
+6. **Distributor** mengesahkan. Server menghitung ulang dari data terbaru, lalu menukar dua jadwal sekaligus. Selama belum disahkan, distributor masih bisa membatalkan usulan.
 7. Semua peristiwa tercatat di riwayat.
 
-Bila data berubah di tengah jalan, usulan lama menjadi `STALE`, persetujuan lama gugur, analisis diulang otomatis, dan persetujuan harus diberikan lagi. Bila ditolak atau lewat batas waktu, jadwal tidak berubah.
+Bila data berubah di tengah jalan, usulan lama menjadi `STALE`, persetujuan lama gugur, analisis diulang otomatis, dan persetujuan harus diberikan lagi. Bila ditolak, dibatalkan, atau lewat batas waktu, jadwal tidak berubah.
 
 ## Kasus yang Diselesaikan
 
@@ -71,13 +71,15 @@ Data demo memuat tujuh toko. Selain B dan C, Toko D juga aman tetapi manfaatnya 
 | Kemampuan | Yang dilakukan sistem |
 | --- | --- |
 | Data toko | Toko memasukkan stok, kapasitas, permintaan, dan waktu pembaruan. Distributor mencatat pesanan dan kesempatan kirim. |
+| Kalender kiriman | Distributor melihat kiriman resmi, usulan agen, risiko habis, dan gudang penuh per tanggal. Bisa berpindah bulan, memilih tanggal, mencari toko, menyaring status, atau beralih ke tampilan daftar. Perkiraan stok hanya untuk tujuh hari ke depan. |
 | Pemantauan perubahan | Saat stok atau pesanan berubah, usulan terkait ditandai tidak berlaku dan analisisnya diulang. Belum ada pemindaian risiko berkala. |
 | Pencarian pasangan | Pesanan setara disaring, dua jadwal dibandingkan, dan empat kemungkinan keterlambatan diuji. |
-| Percakapan dengan agen | Admin gudang bertanya atau memberi perintah dengan bahasa sehari-hari. Agen memeriksa data dulu, menghitung pertanyaan "bagaimana kalau", mengingat percakapan, dan menolak topik di luar jadwal kiriman. Bertanya tidak pernah membuat draf. Percakapan tersimpan per akun: bisa dilanjutkan, dicari, diganti judulnya, atau dihapus. |
+| Percakapan dengan agen | Admin gudang bertanya atau memberi perintah dengan bahasa sehari-hari. Agen memeriksa data dulu, menghitung pertanyaan "bagaimana kalau", mengingat percakapan, dan menolak topik di luar jadwal kiriman. Bertanya tidak pernah membuat draf. Langkah kerja agen terlihat di percakapan. Percakapan tersimpan per akun: bisa dilanjutkan, dicari, diganti judulnya, atau dihapus. |
 | Satu perintah, banyak pesanan | Distributor menulis satu perintah; agen memilih pesanan yang terancam, mengerjakannya satu per satu, dan tidak memakai toko pasangan yang sama dua kali. |
 | Persetujuan | Kedua toko memberi keputusan sendiri; distributor mengesahkan pertukaran. |
+| Pembatalan | Distributor bisa membuang draf atau membatalkan usulan yang sudah dikirim, selama belum disahkan. Pesanan yang ditahan dilepas, jadwal tetap, dan toko melihat pembatalannya. |
 | Riwayat | Data yang dipakai, alat yang dipanggil, alasan berhenti, serta jadwal sebelum dan sesudah perubahan dapat diperiksa. |
-| Masuk dengan Google | Opsional. Pendaftar Gmail menunggu; admin gudang menyetujui dan menentukan tokonya, atau mencabut aksesnya. |
+| Masuk dengan Google | Opsional. Pendaftar Gmail menunggu; admin gudang menyetujui dan menentukan tokonya di halaman Akun, atau mencabut aksesnya. |
 
 Setiap pihak hanya melihat keputusan yang perlu diambil dan dampaknya bagi dirinya. Stok rinci hanya terlihat oleh toko pemiliknya.
 
@@ -103,24 +105,25 @@ Tidak termasuk: pembayaran, ERP, marketplace, optimasi rute, prediksi permintaan
 
 Distributor bisa menulis instruksi (mis. "jangan libatkan Toko B"). Agen (Gemini) menyusun rencana dari instruksi itu, lalu memilih langkah penyelidikan dari delapan alat yang diizinkan, dengan batas lima kandidat, empat belas panggilan alat, dan 60 detik kerja aktif. Instruksi hanya bisa mempersempit pilihan; pemahaman instruksi baru diuji dengan Gemini pada lima kalimat, masing-masing sekali. Perhitungan stok dan kelayakan dilakukan kode biasa, bukan model. Model tidak bisa menyetujui, menukar jadwal, membayar, atau mengirim pesan.
 
-Distributor juga bisa memberi **satu perintah untuk semua pesanan** di papan admin gudang, mis. "Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D". Agen koordinator memahami batasannya, memeriksa semua pesanan, lalu menyusun paling banyak tiga tugas. Tiap tugas dikerjakan seperti analisis biasa dan berhenti di draf; tidak ada "setujui semua". Siapa yang terancam dihitung server dari simulasi, bukan ditebak model, dan distributor hanya melihat tanda, perkiraan tanggal habis, dan peringatan gudang kepenuhan, bukan jumlah stok ([rincian](docs/agent-and-simulation.md#satu-perintah-untuk-banyak-pesanan)). Dengan Gemini sungguhan baru diuji satu perintah, di situs publik (27 Desember 2026); percakapan diuji enam kalimat dari komputer pengembang (1 Januari 2027), masing-masing sekali. Enam pertanyaan yang lebih rumit (saran, tanggal habis, "bagaimana kalau") juga dijawab sesuai hitungan, masing-masing sekali. Peringatan gudang kepenuhan ditambahkan sesudahnya dan diuji dengan tiga pertanyaan lagi, juga masing-masing sekali.
+Distributor juga bisa memberi **satu perintah untuk semua pesanan** lewat percakapan, mis. "Amankan semua toko yang terancam kehabisan, jangan libatkan Toko D". Agen koordinator memahami batasannya, memeriksa semua pesanan, lalu menyusun paling banyak tiga tugas. Koordinator memakai lima alat tambahan (`scan_orders`, `queue_subtasks`, `check_swap`, `check_delay`, `answer_user`), sehingga seluruhnya ada 13 alat. Tiap tugas dikerjakan seperti analisis biasa dan berhenti di draf; tidak ada "setujui semua". Siapa yang terancam dihitung server dari simulasi, bukan ditebak model, dan distributor hanya melihat tanda, perkiraan tanggal habis, dan peringatan gudang kepenuhan, bukan jumlah stok ([rincian](docs/agent-and-simulation.md#satu-perintah-untuk-banyak-pesanan)). Dengan Gemini sungguhan baru diuji satu perintah, di situs publik (27 Desember 2026); percakapan diuji enam kalimat dari komputer pengembang (1 Januari 2027), masing-masing sekali. Enam pertanyaan yang lebih rumit (saran, tanggal habis, "bagaimana kalau") juga dijawab sesuai hitungan, masing-masing sekali. Peringatan gudang kepenuhan ditambahkan sesudahnya dan diuji dengan tiga pertanyaan lagi, juga masing-masing sekali.
 
 ```text
 DRAFT  ->  PENDING  ->  READY  ->  COMMITTED
 (agen)     (terbit)     (dua toko   (distributor mengesahkan;
                          setuju)     server memeriksa ulang)
 
-Usulan berhenti sebagai REJECTED, EXPIRED, atau STALE bila ditolak,
-kedaluwarsa, atau data sumbernya berubah.
+Usulan berhenti sebagai REJECTED (ditolak toko), DISCARDED (dibuang atau
+dibatalkan distributor), EXPIRED (kedaluwarsa), atau STALE (datanya berubah).
 ```
 
 > **Asumsi yang belum dikonfirmasi:** apakah dua pesanan yang sudah dibayar masih boleh bertukar jadwal sebelum label dibuat. Sampai ada jawaban distributor, hanya pesanan `ALLOCATED` yang boleh ditukar.
 
 ## Status
 
-- **Sudah ada di API:** autentikasi, stok, slot, pesanan, analisis agen, penerbitan usulan, keputusan toko, pengesahan, dan riwayat.
+- **Sudah ada di API:** autentikasi, stok, slot, pesanan, analisis agen, penerbitan dan pembatalan usulan, keputusan toko, pengesahan, dan riwayat.
 - **Landing page publik:** ada di `/`, berisi kepulauan 3D buatan sendiri ([sumber aset](docs/landing-aset.md)) yang menceritakan enam langkah pertukaran memakai angka simulator, simulasi setuju atau tolak, dan gambar layar aplikasi. Halaman ini hanya menjelaskan; semua tombol **Masuk** menuju `/login`.
-- **Aplikasi web:** satu halaman masuk (`/login`); akun menentukan ruang kerjanya. Akun admin gudang (distributor) mendapat percakapan dengan agen, papan kiriman tujuh hari, dan pengesahan. Akun toko mendapat usulan untuk dijawab dan stoknya sendiri. Alur tiga akun diuji di peramban dengan model tiruan.
+- **Aplikasi web:** satu halaman masuk (`/login`); akun menentukan ruang kerjanya. Akun admin gudang (distributor) mendapat kalender kiriman, percakapan dengan agen, pengesahan, dan pembatalan. Akun toko mendapat usulan untuk dijawab dan stoknya sendiri.
+- **Pengujian (2 Januari 2027):** 351 tes server lulus (194 unit, 157 integrasi PostgreSQL) dan 67 tes peramban lulus di Edge, termasuk alur tiga akun. Semuanya memakai model tiruan. Safari, Firefox, dan ponsel fisik belum dicoba.
 - **Pemasangan:** berjalan di Vercel + Supabase ([panduan](docs/deploy-vercel.md)); akses akun demo untuk juri belum diputuskan. Citra server ([panduan](docs/deploy.md)) belum dicoba di layanan hosting.
 - **Gemini sungguhan:** satu alur sampai disahkan berhasil dengan `gemini-3.5-flash-lite` (25 Desember 2026), dan satu instruksi "Jangan libatkan Toko B" dipatuhi di situs publik (26 Desember 2026). Uji berulang belum. Angka dan peringkat dihitung server, bukan model ([rincian](docs/agent-and-simulation.md)).
 
@@ -152,16 +155,16 @@ Next.js 16 dan TypeScript (Node.js 22) · Python 3.12, FastAPI, Pydantic 2 · Po
     │   │   ├── schemas/         # Kontrak Pydantic
     │   │   ├── services/        # Autentikasi, idempotency, alur persetujuan
     │   │   ├── domain/          # Simulasi 7 hari, kelayakan, peringkat
-    │   │   └── agent/           # Pekerja dan 8 alat agen (Gemini)
+    │   │   └── agent/           # Koordinator, pekerja, dan 13 alat agen (Gemini)
     │   ├── migrations/          # Alembic
     │   └── tests/               # pytest: unit dan integrasi PostgreSQL
     └── web/                     # Next.js
         ├── src/app/             # Landing page (/) dan rute aplikasi
         ├── src/screens/         # Isi layar operasional
-        ├── src/components/      # Komponen landing, AppShell, StatusBadge
+        ├── src/components/      # Komponen landing, kalender, percakapan, AppShell
         ├── assets-src/blender/  # Skrip adegan 3D landing
         ├── src/lib/             # Klien API dan tipe
-        └── e2e/                 # Playwright (landing dan alur tiga akun)
+        └── e2e/                 # Playwright (landing, kalender, dan alur tiga akun)
 ```
 
 ## Menjalankan Secara Lokal
@@ -219,7 +222,7 @@ Sandinya adalah nilai `DEMO_PASSWORD` yang Anda isi sendiri. Cara memberi akses 
 
 ## Contoh Penggunaan
 
-Di web, distributor memulai dari `/antrean`, toko menjawab di `/usulan`, lalu distributor mengesahkan. Alur yang sama lewat API (setiap permintaan yang mengubah data memakai cookie sesi, `X-CSRF-Token`, dan `Idempotency-Key`):
+Di web, distributor memulai dari `/antrean` (kalender dan agen), memeriksa draf di `/usulan`, lalu mengirimnya. Toko menjawab di `/usulan` pada akunnya sendiri, dan distributor mengesahkan atau membatalkan. Alur yang sama lewat API (setiap permintaan yang mengubah data memakai cookie sesi, `X-CSRF-Token`, dan `Idempotency-Key`):
 
 1. Distributor: `POST /api/v1/analyses` dengan `{"order_id": "PO-A", "goal": "Cari jadwal aman"}`.
 2. Distributor: `GET /api/v1/analyses/{id}` sampai muncul `proposal_id` (perlu `worker` dan `GEMINI_API_KEY`).
@@ -232,13 +235,13 @@ Di web, distributor memulai dari `/antrean`, toko menjawab di `/usulan`, lalu di
 - [docs/architecture.md](docs/architecture.md): batas arsitektur dan hak akses `api` serta `worker`.
 - [docs/api-contract.md](docs/api-contract.md): kontrak `/api/v1`, `Idempotency-Key`, dan format kesalahan.
 - [docs/data-model.md](docs/data-model.md): entitas, versi input, dan siklus status usulan.
-- [docs/agent-and-simulation.md](docs/agent-and-simulation.md): delapan alat agen, instruksi distributor, dan konvensi simulasi.
+- [docs/agent-and-simulation.md](docs/agent-and-simulation.md): alat agen, instruksi distributor, dan konvensi simulasi.
 - [docs/assumptions-and-open-questions.md](docs/assumptions-and-open-questions.md): asumsi yang masih harus divalidasi.
 - [docs/ai-usage-declaration.md](docs/ai-usage-declaration.md): catatan penggunaan AI sesuai ketentuan lomba.
 
 ## Lisensi dan Ucapan Terima Kasih
 
-Lisensi belum ditentukan oleh tim. Proyek memakai FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, Next.js, dan Google Gen AI SDK. Penggunaan alat bantu AI dicatat di [deklarasi AI](docs/ai-usage-declaration.md).
+Lisensi belum ditentukan oleh tim. Proyek memakai FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, Next.js, Three.js, dan Google Gen AI SDK. Penggunaan alat bantu AI dicatat di [deklarasi AI](docs/ai-usage-declaration.md).
 
 ### Kredit aset
 
