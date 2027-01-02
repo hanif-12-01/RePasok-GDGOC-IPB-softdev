@@ -6,7 +6,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import styles from "./showcase.module.css";
 
 const VIEWS = [
-  { id: "jadwal", tab: "Papan jadwal", who: "Distributor", text: "Semua kiriman tujuh hari, risiko tiap toko, dan hal yang perlu ditindak." },
+  { id: "jadwal", tab: "Papan jadwal", who: "Distributor", text: "Semua kiriman di kalender, risiko tiap toko, dan hal yang perlu ditindak." },
   { id: "agen", tab: "Agen", who: "Distributor", text: "Tulis perintah, lalu lihat langkah agen dan usulannya di samping jadwal." },
   { id: "usulan", tab: "Usulan", who: "Distributor", text: "Jadwal lama dan baru berdampingan, lengkap dengan hasil uji keterlambatan." },
   { id: "toko", tab: "Persetujuan toko", who: "Toko A", text: "Toko melihat dampak ke stoknya sendiri, lalu menyetujui atau menolak." },
