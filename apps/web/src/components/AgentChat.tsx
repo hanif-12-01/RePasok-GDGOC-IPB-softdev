@@ -14,12 +14,13 @@ import {
 import { ChatHistory } from "@/components/ChatHistory";
 import { Skeleton } from "@/components/Empty";
 import { Icon } from "@/components/Icon";
+import { NavIcon } from "@/components/NavIcon";
 import { ErrorNotice } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StoreMark } from "@/components/StoreMark";
 import { apiGet, apiMutate, wakeAgent } from "@/lib/api-client";
 import { headline, taskBadge, WORKING } from "@/lib/batch";
-import { activeThread, openThread, readDraft, writeDraft } from "@/lib/chat";
+import { activeThread, newThreadId, openThread, readDraft, writeDraft } from "@/lib/chat";
 import { APP_CONFIG } from "@/lib/config";
 import { formatDate, formatStore } from "@/lib/format";
 import { useAction, usePolling, useResource } from "@/lib/hooks";
@@ -69,16 +70,13 @@ function Steps({ turn }: { turn: BatchStatusPayload }) {
   ].filter((step): step is string => Boolean(step));
   if (steps.length === 0) return null;
   return (
-    <div className="chat-steps">
-      <ul aria-label="Langkah agen">
-        {steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ul>
-      <Link href={`/rencana/${encodeURIComponent(turn.batch_id)}`}>
-        Rincian<span className="sr-only"> langkah agen untuk “{turn.instruction}”</span>
-      </Link>
-    </div>
+    <ul className="chat-steps" aria-label="Langkah agen">
+      {steps.map((step) => (
+        <li key={step}>
+          <Icon name="check" size={14} /> {step}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -262,6 +260,11 @@ function Turn({
           </ul>
         )}
         <Steps turn={turn} />
+        {turn.tools.length > 0 && (
+          <Link className="task-detail" href={`/rencana/${encodeURIComponent(turn.batch_id)}`}>
+            {turn.tasks.length > 0 ? "Rincian tugas" : "Rincian langkah"} <Icon name="arrow" size={15} />
+          </Link>
+        )}
         {isLive(turn) && (
           <button type="button" className="chip" onClick={() => onStop(turn)} disabled={busy !== null}>
             Hentikan
@@ -299,7 +302,7 @@ export function AgentChat({ userId, page = false, ...props }: Props) {
     setThread(id);
     setListing(false);
   }
-  const startNew = () => choose(crypto.randomUUID());
+  const startNew = () => choose(newThreadId());
 
   return (
     <section className="command" data-page={page} data-listing={listing} aria-labelledby="judul-agen">
@@ -314,9 +317,7 @@ export function AgentChat({ userId, page = false, ...props }: Props) {
       <div className="chat-main">
         <div className="chat-head">
           <h2 id="judul-agen">
-            <i aria-hidden="true">
-              <Icon name="spark" size={18} />
-            </i>
+            <NavIcon href="/agen" size={36} />
             Agen RePasok
           </h2>
           <div>
@@ -568,9 +569,7 @@ function Conversation({
           {!conversation.data && conversation.loading && <Skeleton label="Memuat percakapan…" rows={3} />}
           {empty && (
             <div className="welcome">
-              <i aria-hidden="true">
-                <Icon name="spark" size={28} />
-              </i>
+              <NavIcon href="/agen" size={64} />
               <h3>Apa yang ingin Anda atur?</h3>
               <p>{situation(risks)}</p>
               <ul>

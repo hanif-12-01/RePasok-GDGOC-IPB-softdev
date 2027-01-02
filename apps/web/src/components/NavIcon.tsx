@@ -1,13 +1,16 @@
-import type { ComponentProps } from "react";
-import { Icon } from "@/components/Icon";
-
-const ICONS: Record<string, ComponentProps<typeof Icon>["name"]> = {
+const ART: Record<string, string> = {
   "/antrean": "calendar",
-  "/agen": "spark",
-  "/usulan": "swap",
+  "/agen": "agent",
+  "/usulan": "proposal",
   "/riwayat": "history",
-  "/kondisi-toko": "shop",
-  "/akun": "user",
+  "/kondisi-toko": "store",
+  "/akun": "profile",
 };
 
-export const NavIcon = ({ href }: { href: string }) => <Icon name={ICONS[href]} size={22} />;
+export function NavIcon({ href, size = 32 }: { href: string; size?: number }) {
+  return (
+    // Setiap ilustrasi memakai gradien di dalam berkas SVG yang sama.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="nav-art" width={size} height={size} alt="" src={`/operasional.svg#${ART[href]}`} />
+  );
+}

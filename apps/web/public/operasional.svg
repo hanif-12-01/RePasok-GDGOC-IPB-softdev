@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>svg > g { display: none } svg > g:target { display: inline }</style>
+  <defs>
+    <linearGradient id="porcelain" x2=".4" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#bed9ef"/>
+    </linearGradient>
+    <linearGradient id="teal" x2=".65" y2="1">
+      <stop stop-color="#adffe3"/><stop offset=".55" stop-color="#47e0c4"/><stop offset="1" stop-color="#07978f"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".5" y2="1">
+      <stop stop-color="#fff2b6"/><stop offset="1" stop-color="#ff9b42"/>
+    </linearGradient>
+    <linearGradient id="blue" x2=".45" y2="1">
+      <stop stop-color="#9eeaff"/><stop offset="1" stop-color="#5288ea"/>
+    </linearGradient>
+  </defs>
+  <g id="calendar">
+    <g transform="rotate(-7 24 24)">
+      <rect x="6" y="10" width="37" height="34" rx="8" fill="#5782a9"/>
+      <rect x="5" y="8" width="37" height="33" rx="8" fill="url(#porcelain)"/>
+      <path fill="url(#teal)" d="M5 20v-4q0-8 8-8h21q8 0 8 8v4z"/>
+      <path stroke="#16486b" stroke-width="5" stroke-linecap="round" d="M15 6v7M32 6v7"/>
+      <path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M14 5v6M31 5v6"/>
+      <path stroke="#497093" stroke-width="4" stroke-linecap="round" d="M13 26h1m7 0h1m7 0h1M13 33h1m7 0h1"/>
+    </g>
+    <circle fill="url(#gold)" cx="35" cy="34" r="10"/>
+    <path d="M30 34l3 3 6-6" fill="none" stroke="#773616" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+  </g>
+  <g id="agent">
+    <path stroke="#68c6cd" stroke-width="4" d="M22 6v11"/>
+    <circle cx="22" cy="6" r="4" fill="url(#gold)"/>
+    <rect x="1" y="22" width="46" height="13" rx="5" fill="url(#teal)"/>
+    <rect x="5" y="13" width="38" height="30" rx="13" fill="#5782a9"/>
+    <rect x="5" y="11" width="37" height="29" rx="12" fill="url(#porcelain)"/>
+    <rect x="9" y="17" width="29" height="18" rx="9" fill="#103048"/>
+    <path stroke="#6effe4" stroke-linecap="round" stroke-width="4" d="M17 24v4m13-4v4"/>
+    <path fill="url(#gold)" d="M39 1q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9"/>
+  </g>
+  <g id="proposal">
+    <path fill="url(#gold)" d="M6 15 24 6l18 9v20l-18 9-18-9z"/>
+    <path fill="#cb6428" d="M24 24l18-9v20l-18 9z"/>
+    <path fill="#fff0b9" d="M12 12l6-3 18 9v8l-6 3v-8z"/>
+    <path fill="none" stroke="#0f415e" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M5 15q10-14 29-7m-4-5 5 6-8 3M43 33q-10 14-29 7m4 5-5-6 8-3"/>
+    <path fill="none" stroke="#65efd4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M5 15q10-14 29-7m-4-5 5 6-8 3M43 33q-10 14-29 7m4 5-5-6 8-3"/>
+  </g>
+  <g id="history">
+    <circle fill="url(#blue)" cx="25" cy="25" r="20"/>
+    <circle fill="url(#porcelain)" cx="25" cy="24" r="15"/>
+    <path d="M25 14v10l7 4" fill="none" stroke-linecap="round" stroke="#164568" stroke-width="4"/>
+    <circle cx="25" cy="24" r="3" fill="#f89044"/>
+    <path stroke="url(#teal)" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" d="M5 18a21 21 0 0 1 34-9M3 9l1 11 10-2"/>
+  </g>
+  <g id="profile">
+    <path fill="url(#teal)" d="M4 38q1-14 20-14t20 14q-1 6-20 6T4 38"/>
+    <path fill="#efffff" d="m16 25 8 13 8-13z"/>
+    <rect x="20" y="19" width="8" height="11" rx="4" fill="#e99554"/>
+    <rect x="13" y="5" width="22" height="21" rx="10" fill="url(#gold)"/>
+    <path fill="#244668" d="M13 17Q6 4 22 3T35 18l-4-7q-5 5-14 2z"/>
+    <path fill="url(#blue)" d="M10 14Q11 2 24 2t14 12z"/>
+    <rect x="8" y="12" width="32" height="4" rx="2" fill="#aee8ff"/>
+  </g>
+  <g id="store">
+    <rect fill="url(#porcelain)" x="6" y="14" width="36" height="29" rx="5"/>
+    <path fill="#1b496a" d="M11 26h12v10H11zm16 0h10v17H27z"/>
+    <path fill="url(#teal)" d="M8 6h32l6 11a5.5 6 0 0 1-11 0 5.5 6 0 0 1-11 0 5.5 6 0 0 1-11 0 5.5 6 0 0 1-11 0z"/>
+    <path fill="url(#gold)" d="M16 6h8v11a5.5 6 0 0 1-11 0zm16 0h8l6 11a5.5 6 0 0 1-11 0z"/>
+  </g>
+</svg>

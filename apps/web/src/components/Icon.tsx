@@ -1,4 +1,5 @@
 const paths = {
+  chevron: "M9 5l7 7-7 7",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   down: "M12 4v16m-6-6 6 6 6-6",
   swap: "M3 8h17m-5-5 5 5-5 5M21 16H4m5 5-5-5 5-5",

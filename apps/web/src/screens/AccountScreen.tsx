@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { NavIcon } from "@/components/NavIcon";
 import { GoogleAccounts } from "@/components/GoogleAccounts";
 import { Icon } from "@/components/Icon";
 import { Empty, Skeleton } from "@/components/Empty";
 import { ErrorNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { formatStore } from "@/lib/format";
+import { NAV_ITEMS } from "@/lib/navigation";
 import { useResource } from "@/lib/hooks";
 import type { GoogleAccount, ItemList, Me, Role, StoreItem } from "@/lib/types";
 
@@ -32,13 +35,18 @@ function Registrations() {
   const accounts = useResource<ItemList<GoogleAccount>>("/google-accounts");
   const stores = useResource<ItemList<StoreItem>>("/stores");
   return (
-    <section aria-label="Akun toko lewat Google">
+    <section className="registrations" aria-label="Akun toko lewat Google">
+      <div className="account-counts">
+        <div><b>{stores.data?.items.length ?? "—"}</b>Toko terdaftar</div>
+        <div><b>{accounts.data?.items.filter((item) => item.status === "APPROVED").length ?? "—"}</b>Google aktif</div>
+        <div><b>{accounts.data?.items.filter((item) => item.status === "PENDING").length ?? "—"}</b>Menunggu</div>
+      </div>
       <ErrorNotice error={accounts.error ?? stores.error} onRetry={() => void Promise.all([accounts.reload(), stores.reload()])} />
       {!accounts.data && accounts.loading && <Skeleton label="Memuat pendaftar…" rows={2} />}
       {accounts.data?.items.length === 0 && (
         <div className="card">
           <Empty icon="user" title="Belum ada pendaftar Google">
-            Orang toko yang mendaftar dengan Gmail muncul di sini untuk Anda setujui.
+            Saat toko mendaftar dengan Google, pilih tokonya di sini untuk memberikan akses.
           </Empty>
         </div>
       )}
@@ -55,17 +63,17 @@ function Account({ me }: { me: Me }) {
   const rights = RIGHTS[me.role];
   return (
     <div className="account-page">
-      <section className="card" aria-labelledby="judul-akun-saya">
+      <section className="card identity" aria-labelledby="judul-akun-saya">
         <div className="profile">
           <span aria-hidden="true">
-            <Icon name={me.role === "STORE" ? "shop" : "warehouse"} size={28} />
+            <NavIcon href={me.role === "STORE" ? "/kondisi-toko" : "/akun"} />
           </span>
           <div>
             <h2 id="judul-akun-saya">{me.store_id ? formatStore(me.store_id) : "Admin gudang"}</h2>
             <p className="muted">{me.role === "STORE" ? "Akun toko" : "Akun distributor"}</p>
           </div>
         </div>
-        <h3>Yang bisa Anda lakukan</h3>
+        <h3>Hak akses</h3>
         <ul className="ticks">
           {rights.can.map((text) => (
             <li key={text}>
@@ -73,9 +81,21 @@ function Account({ me }: { me: Me }) {
             </li>
           ))}
         </ul>
-        <p className="muted">{rights.cannot}</p>
+        <p className="muted privacy"><Icon name="hidden" size={18} />{rights.cannot}</p>
       </section>
-      {me.role === "DISTRIBUTOR" && <Registrations />}
+      <div className="account-tools">
+        {me.role === "DISTRIBUTOR" && <Registrations />}
+        <section className="card shortcuts" aria-labelledby="judul-pintasan">
+          <h2 id="judul-pintasan">Akses cepat</h2>
+          <div>
+            {NAV_ITEMS[me.role].filter((item) => item.href !== "/akun").map((item) => (
+              <Link href={item.href} key={item.href} prefetch={false}>
+                <NavIcon href={item.href} />{item.label}<Icon name="chevron" size={16} />
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

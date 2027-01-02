@@ -91,7 +91,7 @@ def publish_proposal(
 @router.post(
     "/proposals/{proposal_id}/discard",
     response_model=ProposalSummaryResponse,
-    summary="Buang draf yang belum dikirim ke toko",
+    summary="Buang draf atau batalkan usulan yang belum disahkan",
 )
 def discard_proposal(
     proposal_id: str,

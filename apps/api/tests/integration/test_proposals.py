@@ -451,11 +451,64 @@ def test_the_same_pair_can_be_proposed_again_after_a_discard(world, people, draf
     assert [o["order_id"] for o in orders] == ["PO-A", "PO-B"]  # bukan dianggap ditolak toko
 
 
-def test_only_the_owner_distributor_can_discard_and_only_a_draft(world, people, draft, login):
+def test_only_the_owner_distributor_can_discard(world, people, draft, login):
     path = f"/proposals/{draft}/discard"
     _assert_code(people["toko_a"].post(path, {"revision": 1}), 403, "FORBIDDEN")
     _assert_code(login("distributor_lain").post(path, {"revision": 1}), 404, "NOT_FOUND")
     _assert_code(_discard(people, draft, revision=2), 409, "VERSION_CONFLICT")
     assert _publish(people, draft).status_code == 200
-    _assert_code(_discard(people, draft), 409, "PROPOSAL_NOT_DRAFT")
+    _assert_code(people["toko_a"].post(path, {"revision": 1}), 403, "FORBIDDEN")
     assert _state(world, draft) == "PENDING" and _active_holds(world) == {"PO-A", "PO-B"}
+
+
+@pytest.mark.parametrize("both_approved", [False, True])
+def test_a_sent_proposal_can_be_withdrawn_before_commit(world, people, draft, both_approved):
+    if both_approved:
+        _ready(people, draft)
+    else:
+        assert _publish(people, draft).status_code == 200
+
+    done = _discard(people, draft, key="batal")
+    assert (done.status_code, done.json()["state"]) == (200, "DISCARDED"), done.text
+    assert _discard(people, draft, key="batal").json() == done.json()
+    assert _slots(world) == ORIGINAL_SLOTS and _active_holds(world) == set()
+
+    _assert_code(_commit(people, draft), 409, "PROPOSAL_DISCARDED")
+    _assert_code(_decide(people, "toko_a", draft), 409, "PROPOSAL_DISCARDED")
+    # Toko yang sudah diundang tetap bisa membaca bahwa usulannya dibatalkan, dan oleh siapa.
+    assert people["toko_a"].get(f"/proposals/{draft}").json()["state"] == "DISCARDED"
+    last = people["toko_a"].get(f"/proposals/{draft}/history").json()["events"][-1]
+    assert (last["action"], last["actor_role"]) == ("PROPOSAL_DISCARDED", "DISTRIBUTOR")
+
+
+def test_a_finished_proposal_cannot_be_withdrawn(world, people, draft):
+    _ready(people, draft)
+    assert _commit(people, draft).status_code == 200
+    _assert_code(_discard(people, draft), 409, "PROPOSAL_ALREADY_COMMITTED")
+    assert _slots(world) == SWAPPED_AB and _state(world, draft) == "COMMITTED"
+
+
+def test_an_overdue_proposal_expires_instead_of_being_withdrawn(world, people, draft):
+    assert _publish(people, draft).status_code == 200
+    _expire(world, draft)
+    _assert_code(_discard(people, draft), 410, "PROPOSAL_EXPIRED")
+    assert _state(world, draft) == "EXPIRED" and _active_holds(world) == set()
+
+
+def test_commit_and_withdraw_at_the_same_time_have_one_winner(world, people, draft, login):
+    _ready(people, draft)
+    actions = [(people["distributor"], "commit"), (login("distributor"), "discard")]
+    start = threading.Barrier(2)
+
+    def act(item):
+        person, verb = item
+        start.wait()
+        return person.post(f"/proposals/{draft}/{verb}", {"revision": 1}).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(act, actions))
+    assert sorted(codes) == [200, 409]
+    committed = codes[0] == 200
+    assert _state(world, draft) == ("COMMITTED" if committed else "DISCARDED")
+    assert _slots(world) == (SWAPPED_AB if committed else ORIGINAL_SLOTS)
+    assert _active_holds(world) == set()

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CancelProposal } from "@/components/CancelProposal";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -309,7 +310,9 @@ function DistributorView({
       <section className="card decide" aria-labelledby="judul-langkah">
         <h2 id="judul-langkah">Langkah berikutnya</h2>
         <ErrorNotice error={publish.error ?? discard.error} mutation />
-        <SuccessNotice message={publish.notice ?? discard.notice} />
+        {/* Kabar terkirim hanya benar selama usulan masih menunggu jawaban toko. */}
+        {proposal.state === "PENDING" && <SuccessNotice message={publish.notice} />}
+        {proposal.state === "DISCARDED" && <SuccessNotice message={discard.notice} />}
         {proposal.state === "DRAFT" && !discarding && (
           <>
             <p>Setelah dikirim, kedua pesanan ditahan sampai usulan selesai.</p>
@@ -364,6 +367,9 @@ function DistributorView({
           >
             Lanjut ke pengesahan
           </Link>
+        )}
+        {(proposal.state === "PENDING" || proposal.state === "READY") && (
+          <CancelProposal proposal={proposal} reload={reload} />
         )}
         {proposal.state === "COMMITTED" && (
           <Link className="button" href="/riwayat">

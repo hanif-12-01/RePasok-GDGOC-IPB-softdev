@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Icon } from "@/components/Icon";
+import { NavIcon } from "@/components/NavIcon";
 import { ErrorNotice, SuccessNotice, Warning } from "@/components/Notice";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDate, formatDateTime, formatRupiah, formatStore } from "@/lib/format";
@@ -214,7 +215,7 @@ export function OrderPanel({
             )
           }
         >
-          <Icon name="spark" size={18} /> Tanya agen
+          <NavIcon href="/agen" size={24} /> Tanya agen
           <span className="sr-only"> tentang pesanan {order.id}</span>
         </button>
       </div>

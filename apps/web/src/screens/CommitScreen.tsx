@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CancelProposal } from "@/components/CancelProposal";
 import { ErrorNotice, SuccessNotice } from "@/components/Notice";
 import { ProtectedPage } from "@/components/ProtectedPage";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -88,7 +89,11 @@ function CommitDetail({ proposalId }: { proposalId: string }) {
 
       <section className="card" aria-labelledby="judul-setuju">
         <h2 id="judul-setuju">
-          {data.state === "COMMITTED" ? "Ringkasan pertukaran" : "Periksa sebelum mengesahkan"}
+          {data.state === "COMMITTED"
+            ? "Ringkasan pertukaran"
+            : data.state === "DRAFT" || data.state === "PENDING" || data.state === "READY"
+              ? "Periksa sebelum mengesahkan"
+              : "Usulan lama, tidak dipakai"}
         </h2>
         <SwapLanes
           rows={orders}
@@ -122,6 +127,7 @@ function CommitDetail({ proposalId }: { proposalId: string }) {
               {commit.busy ? "Mengesahkan…" : "Sahkan pertukaran"}
             </button>
             {data.state === "PENDING" && <p className="muted">Aktif setelah kedua toko setuju.</p>}
+            <CancelProposal proposal={data} reload={reload} disabled={commit.busy !== null} />
           </>
         )}
         {data.state === "DRAFT" && (

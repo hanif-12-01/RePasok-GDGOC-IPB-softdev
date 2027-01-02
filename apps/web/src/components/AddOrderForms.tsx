@@ -44,11 +44,13 @@ export function AddOrderForms({
   stores,
   orders,
   reloadAll,
+  onCreated,
 }: {
   slots: ReturnType<typeof useResource<ItemList<SlotListItem>>>;
   stores: ReturnType<typeof useResource<ItemList<StoreItem>>>;
   orders: Order[];
   reloadAll: () => Promise<boolean>;
+  onCreated: (date: string) => void;
 }) {
   const [slotForm, setSlotForm] = useState(EMPTY_SLOT);
   const [orderForm, setOrderForm] = useState(EMPTY_ORDER);
@@ -96,7 +98,7 @@ export function AddOrderForms({
       .run(
         "order",
         async () => {
-          await apiMutate<Order>("POST", "/orders", {
+          const created = await apiMutate<Order>("POST", "/orders", {
             store_id: chosenStore,
             sku: orderForm.sku.trim(),
             qty: Number(orderForm.qty),
@@ -106,6 +108,7 @@ export function AddOrderForms({
             latest: orderForm.latest,
           });
           await reloadAll();
+          onCreated(created.slot.eta_date);
         },
         "Pesanan dibuat."
       )

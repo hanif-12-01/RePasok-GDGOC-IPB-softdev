@@ -303,7 +303,9 @@ test("percakapan menjawab dari data, mengingat, dan draf bisa dibuang di situ", 
   await expect(answer).toContainText("Saya membantu mengatur jadwal kiriman", { timeout: 20_000 });
   await say("toko mana yang paling terancam?");
   await expect(answer).toContainText("Yang paling terancam: Toko A, Toko G.", { timeout: 20_000 });
-  await expect(answer.getByText("Memeriksa 7 kiriman")).toBeVisible();
+  // Kerja agen terlihat juga untuk pertanyaan, bukan hanya jawabannya.
+  await expect(answer.getByRole("list", { name: "Langkah agen" })).toContainText("Memeriksa 7 kiriman");
+  await expect(answer.getByRole("link", { name: "Rincian langkah" })).toBeVisible();
   await say("kalau Toko B?");
   await expect(answer).toContainText("Toko B aman", { timeout: 20_000 });
 
@@ -330,9 +332,9 @@ test("percakapan menjawab dari data, mengingat, dan draf bisa dibuang di situ", 
   await answer.getByRole("button", { name: "Kembali" }).click();
   await answer.getByRole("button", { name: "Buang draf pesanan PO-A" }).click();
   await answer.getByRole("button", { name: "Ya, buang" }).click();
-  await expect(answer.getByText("Draf dibuang")).toBeVisible();
+  await expect(answer.getByText("Dibatalkan")).toBeVisible();
   await say("bagaimana hasilnya?");
-  await expect(answer).toContainText("Toko A tukar dengan Toko B: draf dibuang", { timeout: 20_000 });
+  await expect(answer).toContainText("Toko A tukar dengan Toko B: dibatalkan", { timeout: 20_000 });
 
   await distributor.reload(); // percakapan tersimpan
   await expect(chat.locator(".mine")).toHaveCount(8);
@@ -349,6 +351,7 @@ test("penolakan menghentikan usulan tanpa mengubah jadwal", async ({ browser }) 
   const distributor = await person(browser, "distributor", PHONE);
   await draftFromQueue(distributor);
   await distributor.getByRole("button", { name: "Kirim ke kedua toko" }).click();
+  await expect(distributor.getByText("usulan dikirim ke kedua toko.")).toBeVisible();
   await check(distributor, "hp-usulan-distributor");
   const detail = distributor.url();
   await distributor.goto("/usulan");
@@ -363,8 +366,52 @@ test("penolakan menghentikan usulan tanpa mengubah jadwal", async ({ browser }) 
   await tokoB.getByRole("button", { name: "Ya, tolak" }).click();
   await expect(tokoB.getByText("Anda sudah menjawab: Menolak")).toBeVisible();
   await expect(distributor.getByText("Salah satu toko menolak.")).toBeVisible({ timeout: 15_000 });
+  await expect(distributor.getByText("usulan dikirim ke kedua toko.")).toHaveCount(0);
   const orders = await (await distributor.request.get("/api/v1/orders")).json();
   expect(orders.items.map((o: { revision: number }) => o.revision)).toEqual(Array(7).fill(1));
+});
+
+test("distributor membatalkan usulan, sebelum toko menjawab dan setelah keduanya setuju", async ({ browser }) => {
+  const distributor = await person(browser, "distributor");
+  const tokoA = await person(browser, "toko_a", PHONE);
+  const revisions = async () =>
+    (await (await distributor.request.get("/api/v1/orders")).json()).items.map((o: { revision: number }) => o.revision);
+
+  await draftFromQueue(distributor);
+  await distributor.getByRole("button", { name: "Kirim ke kedua toko" }).click();
+  const sent = distributor.getByText("usulan dikirim ke kedua toko.");
+  await expect(sent).toBeVisible();
+  await tokoA.getByRole("link", { name: /Jawab usulan/ }).click();
+  await distributor.getByRole("button", { name: "Batalkan usulan" }).click();
+  await distributor.getByRole("button", { name: "Kembali" }).click();
+  await distributor.getByRole("button", { name: "Batalkan usulan" }).click();
+  await check(distributor, "usulan-konfirmasi-batal");
+  await distributor.getByRole("button", { name: "Ya, batalkan" }).click();
+  await expect(distributor.getByText("Dibatalkan sebelum disahkan.")).toBeVisible();
+  await expect(sent).toHaveCount(0); // kabar lama tidak tertinggal
+  await expect(tokoA.getByText("Distributor membatalkan usulan ini.")).toBeVisible({ timeout: 15_000 });
+  await expect(tokoA.getByRole("button", { name: "Setujui jadwal ini" })).toHaveCount(0);
+
+  // Pasangan yang sama boleh diusulkan lagi, lalu dibatalkan di halaman pengesahan.
+  await draftFromQueue(distributor);
+  await distributor.getByRole("button", { name: "Kirim ke kedua toko" }).click();
+  await expect(sent).toBeVisible();
+  const id = new URL(distributor.url()).pathname.split("/").pop();
+  for (const name of ["toko_a", "toko_b"]) {
+    const context = await browser.newContext();
+    const send = await apiUser(context.request, name);
+    await send(`/proposals/${id}/decisions`, { revision: 1, choice: "APPROVE" });
+  }
+  await distributor.getByRole("link", { name: "Lanjut ke pengesahan" }).click({ timeout: 20_000 });
+  await distributor.getByRole("button", { name: "Batalkan usulan" }).click();
+  await check(distributor, "pengesahan-konfirmasi-batal");
+  await distributor.getByRole("button", { name: "Ya, batalkan" }).click();
+  await expect(distributor.getByText("Dibatalkan sebelum disahkan.")).toBeVisible();
+  await expect(distributor.getByRole("button", { name: "Sahkan pertukaran" })).toHaveCount(0);
+  await tokoA.goto("/riwayat");
+  await expect(tokoA.getByText("Usulan dibatalkan").first()).toBeVisible();
+  await check(tokoA, "hp-riwayat-dibatalkan");
+  expect(await revisions()).toEqual(Array(7).fill(1));
 });
 
 test("pengesahan yang jawabannya hilang di jaringan tidak terjadi dua kali", async ({ browser }) => {

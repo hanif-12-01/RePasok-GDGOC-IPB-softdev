@@ -74,7 +74,7 @@ _CLOSED_STATES = {
     "EXPIRED": (410, "PROPOSAL_EXPIRED", "Batas waktu usulan sudah lewat."),
     "REJECTED": (409, "PROPOSAL_REJECTED", "Usulan sudah ditolak."),
     "COMMITTED": (409, "PROPOSAL_ALREADY_COMMITTED", "Pertukaran sudah disahkan."),
-    "DISCARDED": (409, "PROPOSAL_DISCARDED", "Draf ini sudah dibuang."),
+    "DISCARDED": (409, "PROPOSAL_DISCARDED", "Usulan ini sudah dibatalkan distributor."),
 }
 _ACTOR_ROLES = {
     "PROPOSAL_DISCARDED": "DISTRIBUTOR",
@@ -485,16 +485,16 @@ def publish_proposal(
 def discard_proposal(
     db: Session, actor: SessionActor, proposal_id: str, revision: int, trace_id: str
 ) -> ProposalSummaryResponse:
-    """Buang draf yang belum dikirim. Belum ada penahanan, dan jadwal tidak berubah."""
+    """Buang draf atau batalkan usulan yang belum disahkan. Penahanan dilepas, jadwal tetap."""
     case = _find_case(db, actor, proposal_id)
     proposal = case.proposal = _lock_proposal(db, proposal_id)
+    _expire_or_continue(db, proposal_id, trace_id)
     if proposal.state in _CLOSED_STATES:
         raise _error(proposal.state)
-    if proposal.state != "DRAFT":
-        raise ApiError(409, "PROPOSAL_NOT_DRAFT", "Usulan sudah diterbitkan.")
     _require_revision(proposal, revision)
 
     proposal.state = "DISCARDED"
+    release_holds(db, [proposal_id])
     record_audit(
         db,
         trace_id=trace_id,

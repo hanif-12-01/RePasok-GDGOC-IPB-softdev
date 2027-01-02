@@ -44,6 +44,7 @@ export function AppShell({ title, me, children }: { title: string; me?: Me; chil
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        prefetch={item.href === "/agen" ? false : null}
                         aria-current={
                           pathname === item.href
                             ? "page"

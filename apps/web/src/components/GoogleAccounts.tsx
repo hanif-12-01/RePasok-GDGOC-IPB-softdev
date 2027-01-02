@@ -18,6 +18,7 @@ export function GoogleAccounts({
   reload: () => Promise<boolean>;
 }) {
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [revoking, setRevoking] = useState<string | null>(null);
   const action = useAction(reload);
   const pending = accounts.filter((account) => account.status === "PENDING");
   const active = accounts.filter((account) => account.status === "APPROVED");
@@ -89,29 +90,34 @@ export function GoogleAccounts({
         </ul>
       )}
       {active.length > 0 && (
-        <details>
-          <summary>Akun Google aktif ({active.length})</summary>
-          <p className="muted">Mencabut akses juga mengeluarkan semua yang sedang masuk sebagai toko itu.</p>
+        <>
+          {pending.length > 0 && <h3>Akun Google aktif ({active.length})</h3>}
           <ul>
             {active.map((account) => (
               <li key={account.id}>
                 <span>
                   <strong>{account.full_name ?? account.email}</strong>
-                  <small>
-                    {account.email} · {formatStore(account.store_id ?? "")}
-                  </small>
+                  <small>{account.full_name && account.email + " · "}{formatStore(account.store_id ?? "")}</small>
                 </span>
-                <button
-                  type="button"
-                  disabled={action.busy !== null}
-                  onClick={() => decide(account, "reject", `Akses ${account.email} dicabut.`)}
-                >
-                  Cabut
-                </button>
+                <span className="google-state">Aktif</span>
+                {revoking === account.id ? (
+                  <div className="actions" role="group" aria-label="Konfirmasi pencabutan akses">
+                    <small>Pencabutan akses juga mengeluarkan semua pengguna yang masuk sebagai toko ini.</small>
+                    <button type="button" className="danger" disabled={action.busy !== null}
+                      onClick={() => decide(account, "reject", `Akses ${account.email} dicabut.`)}>
+                      Ya, cabut akses
+                    </button>
+                    <button type="button" disabled={action.busy !== null} onClick={() => setRevoking(null)}>Batal</button>
+                  </div>
+                ) : (
+                  <button type="button" disabled={action.busy !== null} onClick={() => setRevoking(account.id)}>
+                    Cabut akses
+                  </button>
+                )}
               </li>
             ))}
           </ul>
-        </details>
+        </>
       )}
     </section>
   );

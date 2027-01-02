@@ -37,7 +37,7 @@ Endpoint operasional di luar awalan: `GET /health` — liveness proses API (`db_
 | `GET /proposals` | Sesuai peran | `200` | Daftar usulan yang boleh dilihat pemanggil (maks. 50) | Ada |
 | `GET /proposals/{id}` | Pihak terkait | `200` | Ringkasan usulan | Ada |
 | `POST /proposals/{id}/publish` | Distributor | `200` | Buat `holds`, undang toko | Ada |
-| `POST /proposals/{id}/discard` | Distributor | `200` | Buang draf yang belum dikirim | Ada |
+| `POST /proposals/{id}/discard` | Distributor | `200` | Buang draf, atau batalkan usulan yang belum disahkan | Ada |
 | `POST /proposals/{id}/decisions` | Toko diundang | `200` | `APPROVE` / `REJECT` pada `revision` | Ada |
 | `POST /proposals/{id}/commit` | Distributor | `200` | Verifikasi ulang dan tukar dua slot | Ada |
 | `GET /proposals/{id}/history` | Pihak terkait | `200` | Riwayat peristiwa | Ada |
@@ -158,14 +158,14 @@ Yang **belum** divalidasi server: urutan transisi status label (status boleh mun
 | `GET /proposals` | — | `{items: [...]}`, terbaru dulu; tiap item sama dengan `GET /proposals/{id}` ditambah `published_at` |
 | `GET /proposals/{id}` | — | `{proposal_id, revision, state, expires_at, my_impact}` |
 | `POST /proposals/{id}/publish` | `{revision}` | Sama dengan `GET` |
-| `POST /proposals/{id}/discard` | `{revision}` | Sama dengan `GET`, `state: DISCARDED`. Hanya untuk `DRAFT` |
+| `POST /proposals/{id}/discard` | `{revision}` | Sama dengan `GET`, `state: DISCARDED`. Untuk `DRAFT`, `PENDING`, dan `READY`; melepas penahanan |
 | `POST /proposals/{id}/decisions` | `{revision, choice: "APPROVE" \| "REJECT"}` | `{proposal_id, revision, state, my_choice}` |
 | `POST /proposals/{id}/commit` | `{revision}` | `{proposal_id, revision, state, assignments: [{order_id, slot_id, eta_date}]}` |
 | `GET /proposals/{id}/history` | — | `{proposal_id, state, events: [...]}` |
 
 **Siapa yang boleh melihat.** Distributor pemilik slot melihat semua usulannya. Toko hanya melihat usulan yang **sudah diterbitkan** dan memuat pesanannya. Selain itu `404`.
 
-**Alur status.** `DRAFT` → `PENDING` (terbit, dua pesanan ditahan) → `READY` (dua toko setuju) → `COMMITTED`. Jalur berhenti: `REJECTED`, `EXPIRED`, `STALE`; semuanya melepas penahanan. `DRAFT` yang belum dikirim bisa dibuang distributor (`DISCARDED`); berbeda dengan `REJECTED`, pasangannya boleh diusulkan lagi. `revision` saat ini selalu `1`; usulan yang basi diganti usulan baru.
+**Alur status.** `DRAFT` → `PENDING` (terbit, dua pesanan ditahan) → `READY` (dua toko setuju) → `COMMITTED`. Jalur berhenti: `REJECTED`, `EXPIRED`, `STALE`; semuanya melepas penahanan. Selama belum disahkan, distributor bisa membuang draf atau membatalkan usulan yang sudah dikirim (`DISCARDED`): penahanan dilepas, jadwal tetap, dan toko yang sudah diundang melihat pembatalannya. Berbeda dengan `REJECTED`, pasangannya boleh diusulkan lagi. `revision` saat ini selalu `1`; usulan yang basi diganti usulan baru.
 
 **`my_impact` untuk toko** (hanya data tokonya sendiri):
 

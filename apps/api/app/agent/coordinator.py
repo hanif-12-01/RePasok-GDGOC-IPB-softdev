@@ -78,7 +78,7 @@ _PROPOSAL_WORDS = {
     "REJECTED": "ditolak toko, jadwal awal tetap",
     "EXPIRED": "lewat batas waktu, jadwal awal tetap",
     "STALE": "batal karena data berubah, jadwal awal tetap",
-    "DISCARDED": "draf dibuang distributor, jadwal awal tetap",
+    "DISCARDED": "dibatalkan distributor, jadwal awal tetap",
 }
 # Petunjuk untuk model saat jawabannya ditolak.
 _REPLY_HINTS = {

@@ -32,7 +32,7 @@ import type {
 function headline(data: AnalysisStatusPayload): string {
   if (data.reason_code === SUPERSEDED_CODE) return "Analisis ini diganti karena ada data baru.";
   if (data.proposal_state === "STALE") return "Usulan dari analisis ini tidak berlaku lagi.";
-  if (data.proposal_state === "DISCARDED") return "Draf dari analisis ini sudah dibuang.";
+  if (data.proposal_state === "DISCARDED") return "Usulan dari analisis ini sudah dibatalkan.";
   if (data.proposal_state === "DRAFT") return "Draf usulan siap ditinjau.";
   if (data.proposal_id) return "Usulan tersedia.";
   switch (data.status) {

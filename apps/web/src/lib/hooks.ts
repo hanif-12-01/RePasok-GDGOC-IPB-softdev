@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, apiGet, toApiError } from "@/lib/api-client";
 
 /** GET dengan muat ulang. Data lama tetap tampil selama memuat ulang. */
-export function useResource<T>(path: string) {
+export function useResource<T>(path: string, enabled = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiClientError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,8 +31,8 @@ export function useResource<T>(path: string) {
   }, [path]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (enabled) void reload();
+  }, [enabled, reload]);
 
   return { data, error, loading, reload };
 }
@@ -47,8 +47,17 @@ export function usePolling(
   const retryable = !error || error.status === 0 || error.status >= 500;
   useEffect(() => {
     if (!active || !retryable || loading) return;
-    const timer = setTimeout(() => void reload(), intervalMs);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function schedule() {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => void reload(), intervalMs);
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
   }, [active, retryable, loading, reload, intervalMs]);
 }
 

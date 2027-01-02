@@ -20,11 +20,21 @@ function write(key: string, value: string) {
   }
 }
 
+/** randomUUID tidak tersedia jika ponsel mengakses server lokal melalui HTTP. */
+export function newThreadId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 /** Percakapan yang sedang dibuka akun ini; dibuat baru bila belum ada. */
 export function activeThread(userId: string): string {
   const current = read(THREAD + userId);
   if (current) return current;
-  const fresh = crypto.randomUUID();
+  const fresh = newThreadId();
   write(THREAD + userId, fresh);
   return fresh;
 }

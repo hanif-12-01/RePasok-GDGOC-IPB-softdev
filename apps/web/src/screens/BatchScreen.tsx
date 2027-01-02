@@ -73,7 +73,7 @@ function TaskItem({ task, impact }: { task: BatchTask; impact?: DistributorImpac
         </p>
       )}
       {usable && impact && <SwapLanes rows={impact.orders} />}
-      {discarded && <p>Draf untuk pesanan ini sudah dibuang.</p>}
+      {discarded && <p>Usulan untuk pesanan ini sudah dibatalkan.</p>}
       {!usable && !discarded && task.reason_code && <p>Alasan: {reasonText(task.reason_code)}</p>}
       {task.pending_store_ids.length > 0 && (
         <p>Menunggu stok terbaru dari {task.pending_store_ids.map(formatStore).join(", ")}.</p>
